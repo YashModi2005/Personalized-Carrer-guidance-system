@@ -38,10 +38,10 @@ BACKUP_DAYS = int(os.getenv("BACKUP_DAYS", "14"))
 
 ALLOWED_ORIGINS = [
     o.strip() for o in
-    os.getenv("ALLOWED_ORIGINS", "" if PRODUCTION else "http://localhost:5173,http://127.0.0.1:5173").split(",") if o.strip()
+    os.getenv("ALLOWED_ORIGINS", "" if PRODUCTION else "http://localhost:5180,http://127.0.0.1:5180").split(",") if o.strip()
 ]
 HOST = os.getenv("HOST", "0.0.0.0" if PRODUCTION else "127.0.0.1")
-PORT = int(os.getenv("PORT", "8000"))
+PORT = int(os.getenv("PORT", "8000" if PRODUCTION else "8010"))
 # In production the backend also serves the built website, so there is one address for everything.
 WEBSITE_DIR = Path(os.getenv("WEBSITE_DIR") or Path(__file__).parents[1] / "frontend" / "dist")
 

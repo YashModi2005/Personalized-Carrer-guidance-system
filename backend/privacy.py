@@ -5,10 +5,10 @@ NOTICE_VERSION = "2026-12-24"
 
 
 def notice() -> dict:
-    who = config.ORG_NAME or "The people who set up this copy of the app"
+    runs = f"{config.ORG_NAME} runs" if config.ORG_NAME else "The people who set up this copy of the app run"
     contact = config.PRIVACY_CONTACT or "the person who gave you this app"
     return {"version": NOTICE_VERSION, "sections": [{"heading": h, "text": t} for h, t in (
-        ("Who runs this", f"{who} runs this app. For anything about your data, contact {contact}."),
+        ("Who runs this", f"{runs} this app. For anything about your data, contact {contact}."),
         ("What we store",
          "Your username, and your password in a scrambled form that nobody can read. Your assessments: the name you type, class, subjects, "
          "marks, answers, strengths, goals, budget and your results. Your messages to the coach and its replies. The dates of these. "

@@ -1,5 +1,5 @@
 // Address of the backend. Empty means the same address as the website, as in production.
-export const API_BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:8000';
+export const API_BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:8010';
 
 // The server's error text, or a fallback when it sent none we can show.
 export const errorText = (data, fallback) =>

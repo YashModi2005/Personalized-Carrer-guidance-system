@@ -4,7 +4,7 @@ The first-time setup is in [README.md](README.md#setup). After that:
 
 1. Start the backend: double-click `start_backend.bat`, or run `python main.py` in `backend` with the virtual environment active. Keep the window open.
 2. Start the website: double-click `start_frontend.bat`, or run `npm run dev` in `frontend`.
-3. Open http://localhost:5173.
+3. Open http://localhost:5180.
 
 ## If something goes wrong
 

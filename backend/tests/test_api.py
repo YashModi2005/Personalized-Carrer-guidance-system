@@ -152,9 +152,9 @@ def test_a_failed_save_is_reported_without_details(monkeypatch):
     def broken(*args, **kwargs):
         raise RuntimeError("disk full at C:/private/path")
     monkeypatch.setattr(database, "save_recommendation", broken)
-    reply = client.post("/recommend", json=ANSWERS, headers={**headers("asha"), "Origin": "http://localhost:5173"})
+    reply = client.post("/recommend", json=ANSWERS, headers={**headers("asha"), "Origin": "http://localhost:5180"})
     assert reply.status_code == 500 and "private" not in reply.text
-    assert reply.headers["access-control-allow-origin"] == "http://localhost:5173"
+    assert reply.headers["access-control-allow-origin"] == "http://localhost:5180"
 
 
 def test_other_websites_are_not_allowed():
