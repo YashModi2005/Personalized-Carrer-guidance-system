@@ -6,7 +6,9 @@ import Dashboard from './components/Dashboard';
 import AdminDashboard from './components/AdminDashboard';
 import StudentDashboard from './components/StudentDashboard';
 import Auth from './components/Auth';
-import { API_BASE } from './api';
+import Account, { AccountGate } from './components/Account';
+import Privacy from './components/Privacy';
+import { API_BASE, callApi } from './api';
 import './guidance.css';
 
 const App = () => {
@@ -29,7 +31,27 @@ const App = () => {
   const [token, setToken] = useState(sessionStorage.getItem('cp_token'));
   const [userRole, setUserRole] = useState(sessionStorage.getItem('cp_role'));
 
+  const [showPrivacy, setShowPrivacy] = useState(false);
+
+  // What the user still has to do: choose a password, read the notice or wait for a parent.
+  const [account, setAccount] = useState(null);
+  const [accountError, setAccountError] = useState('');
+  const loadAccount = (withToken = token) => callApi('/account', { 'Authorization': `Bearer ${withToken}` }).then(
+    (data) => { setAccount(data); setAccountError(''); },
+    (error) => { if (error.status === 401) handleLogout(); else setAccountError(error.message); }
+  );
+  useEffect(() => {
+    if (token) loadAccount();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the login changes
+  }, [token]);
+
+  const handleToken = (newToken) => {
+    setToken(newToken);
+    sessionStorage.setItem('cp_token', newToken);
+  };
+
   const handleLogin = (newToken, role) => {
+    setShowPrivacy(false);
     setToken(newToken);
     setUserRole(role);
     sessionStorage.setItem('cp_token', newToken);
@@ -38,6 +60,7 @@ const App = () => {
 
   const handleLogout = () => {
     setToken(null);
+    setAccount(null);
     setUserRole(null);
     sessionStorage.removeItem('cp_token');
     sessionStorage.removeItem('cp_role');
@@ -78,10 +101,24 @@ const App = () => {
             currentView={view}
             userRole={userRole}
             onLogout={handleLogout}
+            ready={account?.status === 'ok'}
           />
 
           <main className="main-content">
-            {view === 'home' ? (
+            {!account ? (
+              <div className="vibrance-card g-empty" role="status">
+                <p>{accountError || 'Loading...'}</p>
+                {accountError && <button type="button" className="btn-vibrance" onClick={() => loadAccount()}>Try again</button>}
+              </div>
+            ) : account.status !== 'ok' ? (
+              <div className="vibrance-card">
+                <AccountGate account={account} apiHeaders={apiHeaders} onToken={handleToken} onChange={() => loadAccount()} onDeleted={handleLogout} />
+              </div>
+            ) : view === 'account' ? (
+              <div className="vibrance-card">
+                <Account account={account} apiHeaders={apiHeaders} onToken={handleToken} onDeleted={handleLogout} />
+              </div>
+            ) : view === 'home' ? (
               <Home onStart={handleStart} />
             ) : (
               <div className={(view === 'dashboard' || view === 'admin') ? 'dashboard-wrapper' : 'vibrance-card'}>
@@ -131,7 +168,15 @@ const App = () => {
           </main>
         </>
       ) : (
-        <Auth onLogin={handleLogin} apiBaseUrl={API_BASE} />
+        showPrivacy ? (
+          <main className="main-content">
+            <div className="vibrance-card"><div className="g-form">
+              <h1>Privacy notice</h1>
+              <Privacy />
+              <button type="button" className="btn-vibrance" onClick={() => setShowPrivacy(false)}>Back</button>
+            </div></div>
+          </main>
+        ) : <Auth onLogin={handleLogin} apiBaseUrl={API_BASE} onPrivacy={() => setShowPrivacy(true)} />
       )}
 
       <footer className="footer" style={{

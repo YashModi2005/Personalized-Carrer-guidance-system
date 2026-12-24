@@ -51,3 +51,8 @@ Thumbs.db
 .pytest_cache/
 .venv/
 venv/
+*.sqlite3-wal
+*.sqlite3-shm
+backups/
+deleted-accounts.txt
+production.env

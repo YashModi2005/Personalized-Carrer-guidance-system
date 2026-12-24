@@ -12,6 +12,7 @@ A career guidance web app for students in India, from Class 8 to after college. 
 - **"Not for me":** remove a career and the list changes. You can also compare careers side by side and print your plan.
 - **Career coach:** a chat that answers common questions about exams, fees, parents, second options and more, using your own results.
 - **History and admin panel:** students can reopen past results. Admins see all assessments and simple statistics.
+- **Safety for real students:** a privacy notice, parent consent for under-18s, a login limit, password reset by an admin, account deletion and daily backups.
 
 ## How matching works
 
@@ -74,6 +75,10 @@ The first start creates `backend/.env` with random secrets. It is ignored by Git
 
 Data is stored in `backend/career_guidance.sqlite3`. To use MySQL instead, see [MYSQL_HELP.md](MYSQL_HELP.md). If the backend runs on another address, set `VITE_API_URL` in `frontend/.env`.
 
+## Putting it online
+
+See [DEPLOY.md](DEPLOY.md). It lists what to do before real students use the app. A draft [parent consent form](PARENT_CONSENT_FORM.md) is included, and your school or college has to approve it.
+
 ## Tests
 
 ```
@@ -93,6 +98,10 @@ For the website, run `npm run lint` and `npm run build` in `frontend`.
 | `backend/careers.py` | The 83 careers, with routes, exams and links |
 | `backend/assessment.py` | The questions |
 | `backend/text_match.py` | Matching typed words |
+| `backend/accounts.py`, `backend/auth.py` | Sign-up, login, consent, password reset, deletion |
+| `backend/limiter.py` | Login limit |
+| `backend/privacy.py` | The privacy notice |
+| `backend/backup.py`, `backend/manage.py` | Backups and server commands |
 | `backend/agent.py` | Career coach |
 | `backend/database_sqlite.py`, `backend/database_mysql.py` | Storage |
 | `frontend/src/components/` | The screens |

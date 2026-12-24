@@ -1,14 +1,15 @@
 import React from 'react';
-import { Compass, LayoutDashboard, ClipboardList, History, Shield, LogOut } from 'lucide-react';
+import { Compass, LayoutDashboard, ClipboardList, History, Shield, LogOut, UserRound } from 'lucide-react';
 
-const Navbar = ({ onViewChange, currentView, userRole, onLogout }) => {
+const Navbar = ({ onViewChange, currentView, userRole, onLogout, ready }) => {
 
     const navItems = [
         { key: 'home', label: 'Home', icon: LayoutDashboard, show: true },
         { key: 'assessment', label: 'Career Assessment', icon: ClipboardList, show: true },
         { key: 'admin', label: 'Admin Panel', icon: Shield, show: userRole === 'counselor' },
         { key: 'history', label: 'My Journey', icon: History, show: userRole === 'student' },
-    ].filter(item => item.show);
+        { key: 'account', label: 'Account', icon: UserRound, show: true },
+    ].filter(item => item.show && ready);
 
     return (
         <nav className="nav-glass">

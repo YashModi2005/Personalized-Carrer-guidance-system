@@ -119,3 +119,24 @@
   .g-career, .g-note { border: 0; padding: 0; background: none; }
   .g-plan li, .g-ticks li { break-inside: avoid; }
 }
+
+/* Account, privacy and student list */
+.g-form h2 { font-size: 1.25rem; margin-bottom: 1rem; }
+.g-notice { margin-bottom: 1.5rem; }
+.g-notice section { margin-bottom: 1rem; }
+.g-form .g-notice h2, .g-notice h2 { font-size: 1rem; margin-bottom: 0.2rem; }
+.g-notice p { line-height: 1.6; color: #334155; max-width: 70ch; }
+.g-check { display: flex; gap: 0.75rem; align-items: flex-start; line-height: 1.5; margin-bottom: 1.5rem; cursor: pointer; }
+.g-check input { width: 22px; height: 22px; flex-shrink: 0; }
+.g-below { border-top: 1px solid var(--glass-border); margin-top: 2.5rem; padding-top: 1.75rem; }
+.g-form details summary { cursor: pointer; font-weight: 600; margin-bottom: 1rem; }
+.btn-outline.g-danger { color: #b91c1c; border-color: #b91c1c; }
+.g-link { background: none; border: 0; padding: 0.5rem; font: inherit; color: #1d4ed8; text-decoration: underline; cursor: pointer; }
+.g-students { text-align: left; }
+.g-students > .g-input { margin-bottom: 1rem; max-width: 420px; }
+.g-students .btn-outline { padding: 0.5rem 0.8rem; font-size: 0.82rem; border-radius: 10px; }
+.g-students small { color: #5b6b80; }
+.g-students code { font-size: 1.1rem; font-weight: 700; user-select: all; }
+.g-row { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.g-ask { border: 2px solid var(--primary-light); border-radius: 14px; padding: 1.25rem; margin-bottom: 1.25rem; line-height: 1.6; }
+.g-ask p, .g-ask .g-input { margin-bottom: 1rem; }

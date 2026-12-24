@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Users, Activity, TrendingUp, Search, Eye, X, ChevronRight, History } from 'lucide-react';
 import Toast from './Toast';
+import AdminStudents from './AdminStudents';
 import { errorText } from '../api';
 import { describeProfile } from '../describe';
 
@@ -150,6 +151,9 @@ export default function AdminDashboard({ questions, apiBaseUrl, apiHeaders }) {
                     </div>
                 )}
 
+                {activeTab === 'analytics' && stats?.backups_on && (
+                    <p className="g-note">Last backup: {stats.last_backup ? new Date(stats.last_backup).toLocaleString() : 'none yet'}. If this is more than a day old, tell the person who runs the server.</p>
+                )}
                 {activeTab === 'analytics' && stats && (
                     <div className="admin-stat-grid">
                         <div className="admin-stat-card">
@@ -204,62 +208,7 @@ export default function AdminDashboard({ questions, apiBaseUrl, apiHeaders }) {
                     </div>
                 )}
 
-                {activeTab === 'inventory' && (
-                    <div className="admin-card">
-                        <div className="admin-card-header" style={{ marginBottom: '2.5rem' }}>
-                            <div>
-                                <h2 className="gradient-text" style={{ fontSize: '2.5rem', marginBottom: '0.25rem' }}>Students</h2>
-                                <p style={{ color: 'var(--text-muted)' }}>Each student and how many assessments they took</p>
-                            </div>
-                        </div>
-
-                        <div style={{ overflowX: 'auto' }}>
-                            <table className="admin-table">
-                                <thead>
-                                    <tr>
-                                        <th>Student</th>
-                                        <th>Assessments</th>
-                                        <th>Latest</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {Object.values(registrations.reduce((acc, reg) => {
-                                        const key = `${reg.name}_${reg.user_id || 'GUEST'}`;
-                                        if (!acc[key]) {
-                                            acc[key] = reg;
-                                        }
-                                        return acc;
-                                    }, {})).map((user) => (
-                                        <tr key={user.id} className="admin-table-row">
-                                            <td>
-                                                <div style={{ fontWeight: 800, fontSize: '1.1rem' }}>{user.name}</div>
-                                                <div style={{ fontSize: '0.75rem', color: 'var(--text-dim)' }}>Account ID: {user.user_id || 'none'}</div>
-                                            </td>
-                                            <td>
-                                                <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                                                    <div style={{
-                                                        padding: '0.4rem 1rem',
-                                                        background: 'rgba(124, 58, 237, 0.2)',
-                                                        color: 'var(--primary-light)',
-                                                        borderRadius: '8px',
-                                                        fontWeight: 900,
-                                                        fontSize: '1rem'
-                                                    }}>
-                                                        {user.assessment_count}
-                                                    </div>
-                                                </div>
-                                            </td>
-                                            <td style={{ fontSize: '0.95rem', color: 'var(--text-muted)' }}>
-                                                {new Date(user.created_at).toLocaleDateString()}
-                                            </td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-                )
-                }
+                {activeTab === 'inventory' && <AdminStudents apiHeaders={apiHeaders} onDeleted={fetchData} />}
             </main >
             {toast && (
                 <Toast

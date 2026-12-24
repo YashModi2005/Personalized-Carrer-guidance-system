@@ -9,6 +9,7 @@ import auth
 import config
 import database
 import database_sqlite
+import privacy
 from assessment import QUIZ
 from main import app
 from students import TUNING, student
@@ -34,6 +35,8 @@ def headers(username, **extra):
 def accounts():
     for name in ("asha", "ravi"):
         assert signup(name).status_code == 200
+        reply = client.post("/account/notice", json={"version": privacy.NOTICE_VERSION, "age_group": "adult"}, headers=headers(name))
+        assert reply.json()["status"] == "ok"
     assert signup("boss", role="counselor", secret_key=config.ADMIN_SECRET_KEY).status_code == 200
 
 
@@ -155,7 +158,7 @@ def test_a_failed_save_is_reported_without_details(monkeypatch):
 
 
 def test_other_websites_are_not_allowed():
-    assert "access-control-allow-origin" not in client.get("/", headers={"Origin": "https://evil.example"}).headers
+    assert "access-control-allow-origin" not in client.get("/health", headers={"Origin": "https://evil.example"}).headers
 
 
 def test_password_is_stored_hashed():
