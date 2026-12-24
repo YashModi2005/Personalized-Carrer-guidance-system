@@ -42,5 +42,12 @@ Thumbs.db
 .env
 !.env.example
 
-# Credentials/Local DB (Optional - usually ignored in production)
-# career_pilot.db
+# Local databases (they hold user accounts)
+*.db
+*.sqlite3
+*.sqlite3-journal
+
+# Test and virtual environment folders
+.pytest_cache/
+.venv/
+venv/

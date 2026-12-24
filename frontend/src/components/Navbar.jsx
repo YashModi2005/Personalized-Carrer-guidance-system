@@ -22,7 +22,7 @@ const Navbar = ({ onViewChange, currentView, userRole, onLogout }) => {
                         Career<span style={{ color: 'var(--primary-light)' }}>Pilot</span>
                     </h2>
                     <span className="nav-logo-subtitle">
-                        {userRole ? `${userRole} · AI Engine` : 'AI Career Engine'}
+                        {userRole === 'counselor' ? 'Admin' : 'Student'}
                     </span>
                 </div>
             </div>

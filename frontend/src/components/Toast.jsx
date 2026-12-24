@@ -4,18 +4,20 @@ import { CheckCircle, AlertTriangle, Info, X } from 'lucide-react';
 const Toast = ({ message, type = 'success', onClose, duration = 5000 }) => {
     const [isVisible, setIsVisible] = useState(false);
 
+    const handleClose = () => {
+        setIsVisible(false);
+        setTimeout(onClose, 300); // Wait for fade out animation
+    };
+
     useEffect(() => {
         setIsVisible(true);
         const timer = setTimeout(() => {
             handleClose();
         }, duration);
         return () => clearTimeout(timer);
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- start the timer once
     }, [duration]);
 
-    const handleClose = () => {
-        setIsVisible(false);
-        setTimeout(onClose, 300); // Wait for fade out animation
-    };
 
     const icons = {
         success: <CheckCircle size={20} color="#10b981" />,

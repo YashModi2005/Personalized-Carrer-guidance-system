@@ -1,36 +1,14 @@
-# How to Run the AI Career Pilot
+# How to run CareerPilot
 
-Follow these steps to get your high-accuracy career guidance system up and running.
+The first-time setup is in [README.md](README.md#setup). After that:
 
-## 1. Prerequisites
-Ensure you have the following installed:
-- **Node.js**: For the React frontend.
-- **Python 3.8+**: For the FastAPI backend.
-- **No API key needed** — the system runs fully locally using scikit-learn ML.
+1. Start the backend: double-click `start_backend.bat`, or run `python main.py` in `backend` with the virtual environment active. Keep the window open.
+2. Start the website: double-click `start_frontend.bat`, or run `npm run dev` in `frontend`.
+3. Open http://localhost:5173.
 
-## 2. Start the Backend (FastAPI)
-Open a terminal and run:
-```powershell
-cd "backend"
-# Optional: Create and activate a virtual environment
-# python -m venv venv
-# .\venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-python main.py
-```
-The backend will be running at `http://localhost:8000`.
+## If something goes wrong
 
-## 3. Start the Frontend (React)
-Open a **new** terminal and run:
-```powershell
-cd "frontend"
-npm install
-npm run dev
-```
-The frontend will be available at `http://localhost:5173`.
-
-## 4. Usage
-1. Open the frontend URL in your browser.
-2. Click **"Begin Career Assessment"**.
-3. Fill in your details (Technical skills like `Python, SQL`, Soft skills like `Leadership`).
-4. Click **"Generate Career Roadmap"** and wait for the AI to analyze your profile.
+- **"Cannot reach the server":** the backend is not running. Start it first.
+- **`python` not found:** reinstall Python and tick "Add Python to PATH".
+- **Forgot the demo passwords:** run `python create_demo_users.py` in `backend` again. It makes new ones.
+- **Admin secret key:** it is `ADMIN_SECRET_KEY` in `backend/.env`.
