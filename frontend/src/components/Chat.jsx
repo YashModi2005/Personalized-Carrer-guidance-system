@@ -101,23 +101,23 @@ const TypingMessage = ({ text, onComplete }) => {
 const Chat = ({ assessmentData }) => {
     const [messages, setMessages] = useState([
         {
-            text: "Hello! I answer common questions about your career results. **Pick one or type your own:**",
+            text: "Hello! I answer common questions about your results. You can also name any career, such as **nurse or doctor?** I am a simple program, not a person.",
             isAgent: true,
             isTyped: true,
             suggestions: [
-                "What is my first step?", 
-                "Who will hire me?", 
-                "Daily life in this career", 
-                "How much will I earn?", 
-                "Interview tips for me", 
-                "Is this a growing field?"
+                "Why this career?",
+                "What should I do this week?",
+                "Which exams do I need?",
+                "What are the fees?",
+                "How do I talk to my parents?",
+                "I am confused"
             ]
         }
     ]);
     const [input, setInput] = useState("");
     const [isLoading, setIsLoading] = useState(false);
     const [isSpeaking, setIsSpeaking] = useState(false);
-    const [isMuted, setIsMuted] = useState(false);
+    const [isMuted, setIsMuted] = useState(true);  // reading aloud is off until the student turns it on
     const [sessionId] = useState(() => `session_${Math.random().toString(36).slice(2, 11)}`);
     const listRef = useRef(null);
     const scrollToBottom = () => {
@@ -239,7 +239,8 @@ const Chat = ({ assessmentData }) => {
                     
                     <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
                         <button 
-                            onClick={() => setIsMuted(!isMuted)}
+                            aria-label={isMuted ? 'Read replies aloud' : 'Stop reading replies aloud'}
+                            onClick={() => { window.speechSynthesis.cancel(); setIsSpeaking(false); setIsMuted(!isMuted); }}
                             style={{ 
                                 background: 'transparent', 
                                 border: 'none', 
@@ -395,6 +396,8 @@ const Chat = ({ assessmentData }) => {
                         <input
                             className="input-vibrance"
                             placeholder="Ask about your results..."
+                            aria-label="Your question"
+                            maxLength={2000}
                             value={input}
                             onChange={(e) => setInput(e.target.value)}
                             onKeyDown={(e) => e.key === 'Enter' && !isLoading && handleSend(input)}

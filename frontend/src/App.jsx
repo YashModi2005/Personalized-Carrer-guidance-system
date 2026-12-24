@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Navbar from './components/Navbar';
 import Home from './components/Home';
 import Assessment from './components/Assessment';
@@ -7,11 +7,23 @@ import AdminDashboard from './components/AdminDashboard';
 import StudentDashboard from './components/StudentDashboard';
 import Auth from './components/Auth';
 import { API_BASE } from './api';
+import './guidance.css';
 
 const App = () => {
   const [view, setView] = useState('home'); // 'home', 'assessment', 'dashboard', 'admin'
   const [userData, setUserData] = useState(null);
   const [results, setResults] = useState(null);
+
+  // The assessment questions come from the server, so the website and the matching always agree.
+  const [questions, setQuestions] = useState(null);
+  const [offline, setOffline] = useState(false);
+  const loadQuestions = () => {
+    fetch(`${API_BASE}/questions`)
+      .then(r => (r.ok ? r.json() : Promise.reject(new Error('No questions'))))
+      .then(data => { setQuestions(data); setOffline(false); })
+      .catch(() => setOffline(true));
+  };
+  useEffect(loadQuestions, []);
 
   // Auth State
   const [token, setToken] = useState(sessionStorage.getItem('cp_token'));
@@ -29,6 +41,9 @@ const App = () => {
     setUserRole(null);
     sessionStorage.removeItem('cp_token');
     sessionStorage.removeItem('cp_role');
+    sessionStorage.removeItem('cp_draft');
+    setUserData(null);
+    setResults(null);
     setView('home');
   };
 
@@ -70,8 +85,16 @@ const App = () => {
               <Home onStart={handleStart} />
             ) : (
               <div className={(view === 'dashboard' || view === 'admin') ? 'dashboard-wrapper' : 'vibrance-card'}>
-                {view === 'assessment' && (
+                {!questions && view !== 'history' && (
+                  <div className="g-page g-empty" role="status">
+                    <p>{offline ? 'Cannot reach the server. Is the backend running?' : 'Loading...'}</p>
+                    {offline && <button type="button" className="btn-vibrance" onClick={loadQuestions}>Try again</button>}
+                  </div>
+                )}
+
+                {questions && view === 'assessment' && (
                   <Assessment
+                    questions={questions}
                     onComplete={handleComplete}
                     onBack={handleReset}
                     apiBaseUrl={API_BASE}
@@ -79,12 +102,20 @@ const App = () => {
                   />
                 )}
 
-                {view === 'dashboard' && (
-                  <Dashboard results={results} userData={userData} onReset={handleReset} />
+                {questions && view === 'dashboard' && (
+                  <Dashboard
+                    results={results}
+                    userData={userData}
+                    questions={questions}
+                    onUpdate={(profile, data) => { setUserData(profile); setResults(data); }}
+                    onRetake={handleStart}
+                    apiBaseUrl={API_BASE}
+                    apiHeaders={apiHeaders}
+                  />
                 )}
 
-                {view === 'admin' && (
-                  <AdminDashboard apiBaseUrl={API_BASE} apiHeaders={apiHeaders} />
+                {questions && view === 'admin' && (
+                  <AdminDashboard questions={questions} apiBaseUrl={API_BASE} apiHeaders={apiHeaders} />
                 )}
 
                 {view === 'history' && (

@@ -5,6 +5,5 @@ python-dotenv>=1.0,<2
 python-multipart>=0.0.18,<1
 PyJWT>=2.9,<3
 passlib>=1.7.4,<2
-scikit-learn>=1.5,<2
 # Only for DB_ENGINE=mysql:
 # mysql-connector-python>=9,<10

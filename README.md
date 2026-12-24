@@ -1,31 +1,41 @@
 # CareerPilot
 
-A web app that suggests careers to students. You type your interests, skills and activities, and it shows careers that fit your answers, explains why, and lists what to learn next.
+A career guidance web app for students in India, from Class 8 to after college. You answer questions about what you enjoy, what you are good at and what matters to you. It suggests six careers, explains why each one fits, and shows how to get there from the class you are in now.
 
 ## Features
 
-- **Career matches:** up to six careers, each labelled Strong, Good or Possible.
-- **Reasons:** every match shows which of your answers it is based on.
-- **Skills and roadmap:** the skills you already listed, the ones to learn, and steps to take.
-- **Career coach:** a chat that answers a fixed set of questions about your results (roadmap, missing skills, salary, interviews, mock interview and more).
-- **History and admin panel:** students see their past results; admins see all assessments and simple statistics.
+- **Assessment (about five minutes):** a 24-question interest quiz, eight strengths, your goals, and your class, subjects, marks, budget and study time.
+- **Six careers, with reasons:** each one shows what fits you and what speaks against it, such as fees above your budget.
+- **Closed routes are shown honestly:** if a career suits you but needs subjects you did not take, the app says so and names an open second option.
+- **A plan for each career:** steps for this week, this month and the years ahead, with links to official exam sites.
+- **Class 11 subject advice** for students in Class 8 to 10.
+- **"Not for me":** remove a career and the list changes. You can also compare careers side by side and print your plan.
+- **Career coach:** a chat that answers common questions about exams, fees, parents, second options and more, using your own results.
+- **History and admin panel:** students can reopen past results. Admins see all assessments and simple statistics.
 
 ## How matching works
 
-There is no trained AI model. The app compares the words you type with 72 hand-written career descriptions, using TF-IDF text similarity from scikit-learn.
+There is no trained AI model. The rules are in [`backend/guidance.py`](backend/guidance.py):
 
-- Careers are ordered by similarity. Interests and technical skills count double.
-- **Strong** means at least three of your answers match the career, **Good** at least two, **Possible** fewer. A career never gets a stronger label than one ranked above it.
-- The same answers always give the same result. Your name and academic score do not change it.
+1. The quiz measures six interest types (Holland's RIASEC model: Doer, Thinker, Creator, Helper, Leader, Organiser).
+2. Each of the 83 careers gets a score: 50% interests, 30% strengths, 20% goals. Things you type under "Anything else you like" add a little.
+3. The score drops if the course is longer than you want to study or costs more than your budget.
+4. Your class, subjects or degree decide whether the way in is open.
+5. **Strong**, **Good** and **Possible** describe how well a career fits your answers. They do not predict success.
 
-On 20 sample student profiles that were written after the matcher was finished, a suitable career came first 17 times and was in the top three 19 times. The profiles are in [`backend/tests/profiles.py`](backend/tests/profiles.py). They were written by hand for testing, so this is a check of the code, not proof of how well it works for real students.
+The same answers always give the same result.
+
+### How it was checked
+
+30 sample students are in [`backend/tests/students.py`](backend/tests/students.py). The rules were adjusted on 16 of them. On the other 14, run after the rules were finished, a suitable career came first every time. One admission rule (nursing) was corrected afterwards, and the result stayed the same. The same author wrote the students, the expected careers and the rules, so this checks the logic. It does not prove how well the app works for real students.
 
 ### Limits
 
-- It knows only 72 careers. For example, it has no journalist, hotel manager or interior designer.
-- It understands English only.
-- Salaries, growth and employers are rough US examples without a checked source.
-- The coach follows rules. It does not understand free conversation and cannot grade interview answers.
+- **Pay and fees are rough guesses** without an official source.
+- **Exam and admission rules change every year.** The main ones were checked in December 2026. Always check the official site.
+- The interest quiz was written for this app and has not been scientifically validated.
+- It works in English only.
+- The coach follows rules. It does not understand free conversation.
 
 Use the results as a starting point, and talk to a teacher or counselor before you decide.
 
@@ -79,8 +89,10 @@ For the website, run `npm run lint` and `npm run build` in `frontend`.
 | Path | What it does |
 | :--- | :--- |
 | `backend/main.py` | API |
-| `backend/matcher.py` | Career matching and missing skills |
-| `backend/career_data.py` | The 72 careers and their keywords |
+| `backend/guidance.py` | Scoring, route checks and plans |
+| `backend/careers.py` | The 83 careers, with routes, exams and links |
+| `backend/assessment.py` | The questions |
+| `backend/text_match.py` | Matching typed words |
 | `backend/agent.py` | Career coach |
 | `backend/database_sqlite.py`, `backend/database_mysql.py` | Storage |
 | `frontend/src/components/` | The screens |

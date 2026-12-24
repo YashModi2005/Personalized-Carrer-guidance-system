@@ -13,8 +13,9 @@ import auth
 import config
 import database
 from agent import coach_agent
-from matcher import get_career_guidance
-from schemas import ChatMessage, ChatResponse, GuidanceResponse, UserAssessment
+from assessment import questions
+from guidance import get_guidance
+from schemas import ChatMessage, ChatResponse, Guidance, Profile
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("career-pilot-api")
@@ -100,15 +101,24 @@ def get_admin_stats(current_user: dict = Depends(auth.role_required(["counselor"
     return database.get_stats()
 
 
-@app.post("/recommend", response_model=GuidanceResponse)
-def recommend(assessment: UserAssessment, current_user: dict = Depends(auth.get_current_user)):
-    guidance = get_career_guidance(assessment)
+@app.get("/questions")
+def get_questions():
+    return questions()
+
+
+@app.post("/recommend", response_model=Guidance)
+def recommend(profile: Profile, assessment_id: Optional[int] = None, current_user: dict = Depends(auth.get_current_user)):
+    """With assessment_id, the result replaces that saved one, for example after "Not for me"."""
+    guidance = get_guidance(profile)
     if guidance.is_valid:
-        top = guidance.career_details[0]
-        database.save_recommendation(
-            assessment, top.career_title, top.match_score, top.match_level,
-            current_user["id"], guidance.model_dump_json(),
-        )
+        top = guidance.matches[0]
+        result = (top.title, top.score, top.level, guidance.model_dump_json(), profile.model_dump_json())
+        if assessment_id is None:
+            guidance.id = database.save_recommendation(current_user["id"], profile.name, profile.marks, *result)
+        elif database.update_recommendation(assessment_id, current_user["id"], *result):
+            guidance.id = assessment_id
+        else:
+            raise HTTPException(status_code=404, detail="This result was not found in your history")
     return guidance
 
 

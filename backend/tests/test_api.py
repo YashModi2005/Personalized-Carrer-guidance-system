@@ -1,3 +1,4 @@
+import sqlite3
 import time
 
 import jwt
@@ -7,12 +8,14 @@ from fastapi.testclient import TestClient
 import auth
 import config
 import database
+import database_sqlite
+from assessment import QUIZ
 from main import app
+from students import TUNING, student
 
 client = TestClient(app)
 GOOD = "secret123"
-ANSWERS = {"name": "Asha", "academic_percentage": 80, "interests": "statistics and data", "tech_skills": "Python, SQL",
-           "soft_skills": "Critical thinking", "extracurriculars": ""}
+ANSWERS = {**TUNING["class 10, loves computers and maths"][0].model_dump(), "name": "Asha"}
 
 
 def signup(username, password=GOOD, **extra):
@@ -77,15 +80,15 @@ def test_pages_need_the_right_login():
 def test_full_student_and_admin_flow():
     asha, ravi = headers("asha"), headers("ravi")
     result = client.post("/recommend", json=ANSWERS, headers=asha).json()
-    assert result["career_details"][0]["career_title"] == "Data Scientist"
-    assert "Python" in result["career_details"][0]["why_it_matches"]
+    top = result["matches"][0]["title"]
+    assert result["id"] and top == "AI Engineer"
 
     history = client.get("/student/history", headers=asha).json()["recommendations"]
     assert len(history) == 1 and history[0]["match_level"] in ("Strong", "Good", "Possible")
     assert client.get("/student/history", headers=ravi).json()["recommendations"] == []
 
     chat = client.post("/chat", json={"message": "What is the salary?", "session_id": "a"}, headers=asha)
-    assert "Data Scientist" in chat.json()["response"]
+    assert top in chat.json()["response"]
     assert len(client.get("/student/chats", headers=asha).json()["chats"]) == 1
     assert client.get("/student/chats", headers=ravi).json()["chats"] == []
 
@@ -95,10 +98,50 @@ def test_full_student_and_admin_flow():
     assert client.get("/admin/recommendations", headers=boss).json()["recommendations"][0]["assessment_count"] == 1
 
 
-def test_junk_answers_are_not_saved():
+def test_not_for_me_replaces_the_saved_result():
+    asha, ravi = headers("asha"), headers("ravi")
+    before = len(client.get("/student/history", headers=asha).json()["recommendations"])
+    first = client.post("/recommend", json=ANSWERS, headers=asha).json()
+    hidden = first["matches"][0]["title"]
+    url, body = f"/recommend?assessment_id={first['id']}", {**ANSWERS, "exclude": [hidden]}
+    assert client.post(url, json=body, headers=ravi).status_code == 404  # not Ravi's result
+    second = client.post(url, json=body, headers=asha).json()
+    assert second["id"] == first["id"] and second["matches"][0]["title"] != hidden
+    saved = client.get("/student/history", headers=asha).json()["recommendations"]
+    assert len(saved) == before + 1 and saved[0]["predicted_career"] == second["matches"][0]["title"]
+    # without the profile on screen, the coach uses the saved one
+    reply = client.post("/chat", json={"message": "What's my top match?", "session_id": "z"}, headers=asha).json()
+    assert second["matches"][0]["title"] in reply["response"]
+
+
+def test_questions_match_what_the_api_accepts():
+    q = client.get("/questions").json()
+    assert [i["id"] for i in q["quiz"]] == [i[0] for i in QUIZ] and set(q["strengths"]) == set(ANSWERS["strengths"])
+
+
+def test_incomplete_answers_get_a_readable_error():
+    reply = client.post("/recommend", json={**ANSWERS, "stage": "senior"}, headers=headers("asha"))
+    assert reply.status_code == 422 and "Class 11-12 subjects" in reply.json()["detail"][0]["msg"]
+
+
+def test_a_database_from_the_previous_version_still_works(tmp_path, monkeypatch):
+    path = str(tmp_path / "old.sqlite3")
+    with sqlite3.connect(path) as old:
+        old.executescript(database_sqlite.SCHEMA.replace("    profile_json TEXT,\n", ""))
+        old.execute("INSERT INTO users (username, hashed_password, role) VALUES ('old', 'x', 'student')")
+        old.execute("INSERT INTO recommendations (user_id, name, predicted_career, full_json) VALUES (1, 'Old', 'Doctor', '{}')")
+    old.close()
+    monkeypatch.setattr(config, "SQLITE_PATH", path)
+    database_sqlite.init_db()
+    database_sqlite.init_db()
+    assert database_sqlite.get_latest_recommendation(1)["profile_json"] is None
+    assert database_sqlite.save_recommendation(1, "New", None, "Nurse", 1, "Good", "{}", "{}") == 2
+
+
+def test_answers_without_direction_are_not_saved():
     ravi = headers("ravi")
-    reply = client.post("/recommend", json={**ANSWERS, "interests": "asdf qwer", "tech_skills": "zxcv", "soft_skills": "zz"}, headers=ravi)
-    assert reply.json()["is_valid"] is False
+    flat = student("school", "R3 I3 A3 S3 E3 C3", "")[0].model_dump()
+    assert client.post("/recommend", json=flat, headers=ravi).json()["is_valid"] is False
     assert client.get("/student/history", headers=ravi).json()["recommendations"] == []
 
 
