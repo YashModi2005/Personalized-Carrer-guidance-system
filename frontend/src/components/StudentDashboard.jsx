@@ -1,32 +1,18 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-    History,
-    MessageSquare,
-    ChevronRight,
-    Calendar,
-    Sparkles,
-    Briefcase,
-    Brain,
-    Clock,
-    TrendingUp,
-    Target,
-    Zap,
-    Cpu
+    History, MessageSquare, ChevronRight, Calendar, Sparkles,
+    Briefcase, Clock, Target, ClipboardList
 } from 'lucide-react';
 
-const StudentDashboard = ({ apiBaseUrl, apiHeaders, onDetailView }) => {
+const StudentDashboard = ({ apiBaseUrl, apiHeaders, onDetailView, onStart }) => {
     const [history, setHistory] = useState([]);
     const [chats, setChats] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [failed, setFailed] = useState(false);
     const [activeTab, setActiveTab] = useState('assessments');
 
-    useEffect(() => {
-        fetchHistory();
-    }, []);
-
     const fetchHistory = async () => {
-        setLoading(true);
         try {
             const [histRes, chatRes] = await Promise.all([
                 fetch(`${apiBaseUrl}/student/history`, { headers: apiHeaders }),
@@ -34,7 +20,7 @@ const StudentDashboard = ({ apiBaseUrl, apiHeaders, onDetailView }) => {
             ]);
 
             if (!histRes.ok || !chatRes.ok) {
-                throw new Error('Neural History Sync Interrupted');
+                throw new Error('Could not load history');
             }
 
             const histData = await histRes.json();
@@ -43,27 +29,22 @@ const StudentDashboard = ({ apiBaseUrl, apiHeaders, onDetailView }) => {
             setHistory(histData.recommendations || []);
             setChats(chatData.chats || []);
         } catch (err) {
-            console.error("Nexus History Sync Failed:", err);
+            console.error(err);
+            setFailed(true);
         } finally {
             setLoading(false);
         }
     };
 
+    useEffect(() => {
+        fetchHistory();
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- load once when the page opens
+    }, []);
+
     if (loading) {
         return (
             <div className="nexus-loader">
-                <motion.div 
-                    animate={{ 
-                        scale: [1, 1.2, 1],
-                        rotate: [0, 180, 360],
-                        opacity: [0.5, 1, 0.5]
-                    }}
-                    transition={{ duration: 2, repeat: Infinity }}
-                    className="loader-ring"
-                >
-                    <Cpu size={48} color="#6366f1" />
-                </motion.div>
-                <p>Syncing Neural History...</p>
+                <p>Loading your history...</p>
             </div>
         );
     }
@@ -78,17 +59,16 @@ const StudentDashboard = ({ apiBaseUrl, apiHeaders, onDetailView }) => {
             >
                 <div className="header-content">
                     <div className="title-section">
-                        <span className="badge-neon">Personal Nexus</span>
-                        <h1>Neural Trajectory <span className="text-glow">Archive</span></h1>
+                                                <h1>My <span className="text-glow">Journey</span></h1>
                     </div>
                     <div className="stats-mini">
                         <div className="stat-pill">
-                            <Zap size={14} className="text-cyan" />
-                            <span>{history.length} Projections</span>
+                            <ClipboardList size={14} className="text-cyan" />
+                            <span>{history.length} {history.length === 1 ? 'Assessment' : 'Assessments'}</span>
                         </div>
                         <div className="stat-pill">
                             <MessageSquare size={14} className="text-purple" />
-                            <span>{chats.length} Coach Logs</span>
+                            <span>{chats.length} {chats.length === 1 ? 'Coach reply' : 'Coach replies'}</span>
                         </div>
                     </div>
                 </div>
@@ -103,27 +83,8 @@ const StudentDashboard = ({ apiBaseUrl, apiHeaders, onDetailView }) => {
                         exit={{ opacity: 0, scale: 0.95 }}
                         className="metrics-grid"
                     >
-                        <MetricCard 
-                            icon={<Brain size={24} />} 
-                            label="Cognitive Alignment" 
-                            value={`${(history[0]?.match_score * 100).toFixed(1)}%`}
-                            trend="+4.2%"
-                            color="indigo"
-                        />
-                        <MetricCard 
-                            icon={<Target size={24} />} 
-                            label="Primary Target" 
-                            value={history[0]?.predicted_career?.split(' ')[0]}
-                            trend="High Match"
-                            color="cyan"
-                        />
-                        <MetricCard 
-                            icon={<TrendingUp size={24} />} 
-                            label="Market Readiness" 
-                            value="Expert Level"
-                            trend="Rising"
-                            color="purple"
-                        />
+                        <MetricCard icon={<Target size={24} />} label="Latest match" value={history[0].predicted_career} color="cyan" />
+                        <MetricCard icon={<Sparkles size={24} />} label="Match level" value={history[0].match_level || 'Not rated'} color="indigo" />
                     </motion.div>
                 )}
             </AnimatePresence>
@@ -135,7 +96,7 @@ const StudentDashboard = ({ apiBaseUrl, apiHeaders, onDetailView }) => {
                     onClick={() => setActiveTab('assessments')}
                 >
                     <History size={18} />
-                    <span>Neural History</span>
+                    <span>Assessments</span>
                     {activeTab === 'assessments' && <motion.div layoutId="tab-underline" className="tab-underline" />}
                 </button>
                 <button 
@@ -143,7 +104,7 @@ const StudentDashboard = ({ apiBaseUrl, apiHeaders, onDetailView }) => {
                     onClick={() => setActiveTab('chats')}
                 >
                     <MessageSquare size={18} />
-                    <span>Coach Consults</span>
+                    <span>Coach chats</span>
                     {activeTab === 'chats' && <motion.div layoutId="tab-underline" className="tab-underline" />}
                 </button>
             </div>
@@ -160,25 +121,14 @@ const StudentDashboard = ({ apiBaseUrl, apiHeaders, onDetailView }) => {
                             className="trajectory-list"
                         >
                             {history.length === 0 ? (
-                                <EmptyState icon={<Brain size={64} />} text="No neural trajectories mapped yet." />
+                                <EmptyState icon={<ClipboardList size={64} />} text={failed ? 'Could not load your history. Please try again later.' : 'You have not taken an assessment yet.'} onStart={onStart} />
                             ) : (
                                 history.map((reg, idx) => (
                                     <TrajectoryCard 
                                         key={reg.id} 
                                         reg={reg} 
                                         idx={history.length - idx}
-                                        onView={() => {
-                                            const results = reg.full_json ? JSON.parse(reg.full_json) : {
-                                                career_details: [{
-                                                    career_title: reg.predicted_career,
-                                                    match_score: reg.match_score,
-                                                    description: "Legacy Neural Snapshot.",
-                                                    salary_range: "Market Leading",
-                                                    growth_outlook: "High"
-                                                }]
-                                            };
-                                            onDetailView(reg, results);
-                                        }}
+                                        onView={() => onDetailView(reg, JSON.parse(reg.full_json))}
                                     />
                                 ))
                             )}
@@ -192,7 +142,7 @@ const StudentDashboard = ({ apiBaseUrl, apiHeaders, onDetailView }) => {
                             className="chat-log-list"
                         >
                             {chats.length === 0 ? (
-                                <EmptyState icon={<MessageSquare size={64} />} text="No conversation logs synced." />
+                                <EmptyState icon={<MessageSquare size={64} />} text={failed ? 'Could not load your chats. Please try again later.' : 'You have not chatted with the coach yet.'} />
                             ) : (
                                 <ChatLogs chats={chats} />
                             )}
@@ -206,13 +156,12 @@ const StudentDashboard = ({ apiBaseUrl, apiHeaders, onDetailView }) => {
 
 /* --- SUB-COMPONENTS --- */
 
-const MetricCard = ({ icon, label, value, trend, color }) => (
+const MetricCard = ({ icon, label, value, color }) => (
     <div className={`metric-card glass-glow ${color}`}>
         <div className="metric-icon">{icon}</div>
         <div className="metric-info">
             <p className="metric-label">{label}</p>
             <h3 className="metric-value">{value}</h3>
-            <span className="metric-trend">{trend}</span>
         </div>
         <div className="card-flare"></div>
     </div>
@@ -234,12 +183,12 @@ const TrajectoryCard = ({ reg, idx, onView }) => (
                 </div>
                 <div className="card-meta">
                     <span><Calendar size={14} /> {new Date(reg.created_at).toLocaleDateString()}</span>
-                    <span className="match-tag"><Sparkles size={14} /> {(reg.match_score * 100).toFixed(0)}% Match</span>
+                    <span className="match-tag"><Sparkles size={14} /> {reg.match_level || 'Not rated'}{reg.match_level ? ' match' : ''}</span>
                 </div>
             </div>
         </div>
         <button className="nexus-btn-sm" onClick={onView}>
-            <span>Analyze</span>
+            <span>Open</span>
             <ChevronRight size={16} />
         </button>
     </motion.div>
@@ -247,7 +196,7 @@ const TrajectoryCard = ({ reg, idx, onView }) => (
 
 const ChatLogs = ({ chats }) => {
     const sessions = chats.reduce((acc, chat) => {
-        const sid = chat.session_id || 'Legacy Archive';
+        const sid = chat.session_id || 'Earlier chats';
         if (!acc[sid]) acc[sid] = [];
         acc[sid].push(chat);
         return acc;
@@ -257,7 +206,7 @@ const ChatLogs = ({ chats }) => {
         <div key={sid} className="chat-session-group">
             <div className="session-divider">
                 <div className="divider-line"></div>
-                <span>Session: {sid.slice(0, 8)}</span>
+                <span>{new Date(sessionChats[0].created_at).toLocaleDateString()}</span>
                 <div className="divider-line"></div>
             </div>
             {sessionChats.map(chat => (
@@ -265,11 +214,11 @@ const ChatLogs = ({ chats }) => {
                     <div className="log-time"><Clock size={12} /> {new Date(chat.created_at).toLocaleTimeString()}</div>
                     <div className="log-content">
                         <div className="user-query">
-                            <label>Query</label>
+                            <label>You</label>
                             <p>{chat.message}</p>
                         </div>
                         <div className="coach-reply">
-                            <label>Response</label>
+                            <label>Coach</label>
                             <p>{chat.response}</p>
                         </div>
                     </div>
@@ -279,11 +228,11 @@ const ChatLogs = ({ chats }) => {
     ));
 };
 
-const EmptyState = ({ icon, text }) => (
+const EmptyState = ({ icon, text, onStart }) => (
     <div className="nexus-empty">
         <div className="empty-icon">{icon}</div>
         <p>{text}</p>
-        <button className="btn-vibrance sm">Initialize Analysis</button>
+        {onStart && <button className="btn-vibrance sm" onClick={onStart}>Start Assessment</button>}
     </div>
 );
 

@@ -1,105 +1,90 @@
-# 🚀 AI CareerPilot: Your Intelligent Career Counselor
+# CareerPilot
 
-Welcome to **AI CareerPilot**! This is a smart web application designed to help students find their perfect career path. Instead of guessing what you should do next, our AI analyzes your skills and tells you exactly which job fits you best.
+A web app that suggests careers to students. You type your interests, skills and activities, and it shows careers that fit your answers, explains why, and lists what to learn next.
 
----
+## Features
 
-## 🌟 What does this project do? (In Simple Terms)
+- **Career matches:** up to six careers, each labelled Strong, Good or Possible.
+- **Reasons:** every match shows which of your answers it is based on.
+- **Skills and roadmap:** the skills you already listed, the ones to learn, and steps to take.
+- **Career coach:** a chat that answers a fixed set of questions about your results (roadmap, missing skills, salary, interviews, mock interview and more).
+- **History and admin panel:** students see their past results; admins see all assessments and simple statistics.
 
-Imagine you have a personal mentor who knows every job in the IT industry. You tell this mentor your grades, what programming languages you know, and what you are interested in. The mentor then says: *"Based on your skills, you would be an amazing Data Scientist! Here is your roadmap to get there."*
+## How matching works
 
-**That is exactly what this app does!**
+There is no trained AI model. The app compares the words you type with 72 hand-written career descriptions, using TF-IDF text similarity from scikit-learn.
 
-### Main Features:
-1.  **Smart Career Prediction**: Take a simple test, and our AI (trained on thousands of records) predicts your top 3 career matches.
-2.  **AI Coach (The "Brain")**: A chat system that doesn't just give answers, but "thinks" out loud to help you understand your options.
-3.  **Beautiful Dashboard**: A clean, modern place to see your results, salary trends, and roadmaps.
-4.  **Step-by-Step Roadmaps**: Not just a job title, but a full plan on what to learn next.
+- Careers are ordered by similarity. Interests and technical skills count double.
+- **Strong** means at least three of your answers match the career, **Good** at least two, **Possible** fewer. A career never gets a stronger label than one ranked above it.
+- The same answers always give the same result. Your name and academic score do not change it.
 
----
+On 20 sample student profiles that were written after the matcher was finished, a suitable career came first 17 times and was in the top three 19 times. The profiles are in [`backend/tests/profiles.py`](backend/tests/profiles.py). They were written by hand for testing, so this is a check of the code, not proof of how well it works for real students.
 
-## 🛠️ The "Engine" (How it's built)
+### Limits
 
-We used the best modern tools to build this:
-*   **The Face (Frontend)**: **React.js** – This makes the website fast, smooth, and beautiful.
-*   **The Brain (Backend)**: **FastAPI (Python)** – This is the high-speed engine that handles all the logic.
-*   **The Memory (Database)**: **MySQL** – This is where we safely store your profile and scores.
-*   **The Intelligence (AI)**: **Scikit-Learn** – This is the math part that "learns" from data to make predictions.
+- It knows only 72 careers. For example, it has no journalist, hotel manager or interior designer.
+- It understands English only.
+- Salaries, growth and employers are rough US examples without a checked source.
+- The coach follows rules. It does not understand free conversation and cannot grade interview answers.
 
----
+Use the results as a starting point, and talk to a teacher or counselor before you decide.
 
-## 📂 Missing Something? (The "Invisible" Files)
+## Setup
 
-When you download this from GitHub, some files might be "missing." Don't worry! We do this to keep the project light and secure.
+You need [Python 3.10+](https://www.python.org/downloads/) and [Node.js 20.19+](https://nodejs.org/). You do not need MySQL or Git LFS.
 
-1.  **The "Libraries" (`node_modules`)**: These are like the tools in a toolbox. We don't carry the toolbox, we just give you the list. You get them back by running one simple command: `npm install`.
-2.  **The "Secrets" (`.env`)**: This is where you put your database password. We don't share ours for security, so you just create your own!
-3.  **The "Heavy Models" (`.pkl`)**: These are the actual AI brains. They are very large, so we use a special system called **Git LFS** to store them.
+**1. Backend** (first terminal)
 
----
+```
+cd backend
+python -m venv venv
+venv\Scripts\activate
+pip install -r requirements.txt
+python create_demo_users.py
+python main.py
+```
 
-## 🚀 How to Set It Up on Your Computer
+On Mac or Linux, use `source venv/bin/activate` for the third line.
 
-Think of this as a two-step process: setting up the **Backend (Brain)** and the **Frontend (Face)**.
+`create_demo_users.py` prints a student login, an admin login and the admin secret key. Run it again to get new passwords. You can also create your own student account on the website.
 
-### Step 1: The Backend (The Brain)
-1.  Go into the `backend` folder.
-2.  Create a file named `.env` and put your database details inside (Host, User, Password).
-3.  Install the Python tools:
-    ```bash
-    pip install -r requirements.txt
-    ```
-4.  Start the server:
-    ```bash
-    python main.py
-    ```
+**2. Website** (second terminal)
 
-### Step 2: The Frontend (The Face)
-1.  Go into the `frontend` folder.
-2.  Install the tools:
-    ```bash
-    npm install
-    ```
-3.  Start the website:
-    ```bash
-    npm run dev
-    ```
+```
+cd frontend
+npm install
+npm run dev
+```
 
----
+Open http://localhost:5173.
 
-## 🕹️ How to Use the App
+## Settings
 
-1.  **Login**: Use `Yash` (Password: `123456`) or create a new account.
-2.  **Take the Assessment**: Answer questions about your skills (Python, SQL, Communication, etc.).
-3.  **Get Results**: See your top career matches immediately.
-4.  **Chat with AI**: Ask the AI coach, *"How can I improve my SQL skills?"* or *"What is the salary of a Web Developer?"*
+The first start creates `backend/.env` with random secrets. It is ignored by Git, so do not share it. All settings are listed in [`backend/.env.example`](backend/.env.example).
 
----
+Data is stored in `backend/career_guidance.sqlite3`. To use MySQL instead, see [MYSQL_HELP.md](MYSQL_HELP.md). If the backend runs on another address, set `VITE_API_URL` in `frontend/.env`.
 
-## 📊 How the AI "Thinks"
+## Tests
 
-Our AI looks at over 25 different things about you, including:
-*   How good you are at coding.
-*   If you like talking to people or working alone.
-*   Your college grades.
-*   Your interests (like Web Design or Hacking).
+```
+cd backend
+pip install -r requirements-dev.txt
+python -m pytest
+```
 
-It then compares you to thousands of other successful professionals to find your best match.
+For the website, run `npm run lint` and `npm run build` in `frontend`.
 
----
+## Project layout
 
-## 🔑 Login Details (For Testing)
+| Path | What it does |
+| :--- | :--- |
+| `backend/main.py` | API |
+| `backend/matcher.py` | Career matching and missing skills |
+| `backend/career_data.py` | The 72 careers and their keywords |
+| `backend/agent.py` | Career coach |
+| `backend/database_sqlite.py`, `backend/database_mysql.py` | Storage |
+| `frontend/src/components/` | The screens |
 
-| Role | Username | Password |
-| :--- | :--- | :--- |
-| **Admin** | `Admin` | `123456` |
-| **Student** | `Yash` | `123456` |
+## Author
 
----
-
-## 👨‍💻 Author
-**Yash Modi**
-*Final Year Project - Dedicated to helping students navigate their future.*
-
----
-*If you like this project, feel free to ⭐ it on GitHub!*
+**Yash Modi**, final year project

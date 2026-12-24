@@ -1,26 +1,37 @@
-from pydantic import BaseModel, field_validator
-from typing import List, Optional, Union
+from typing import List, Optional
+
+from pydantic import BaseModel, Field, field_validator
+
 
 class UserAssessment(BaseModel):
-    name: str
-    academic_percentage: float
-    interests: str
-    tech_skills: List[str]
-    soft_skills: Union[List[str], str]
-    extracurriculars: str
+    name: str = Field(min_length=1, max_length=100)
+    academic_percentage: float = Field(ge=0, le=100)
+    interests: str = Field(max_length=1000)
+    tech_skills: List[str] = Field(max_length=50)
+    soft_skills: List[str] = Field(max_length=50)
+    extracurriculars: str = Field(default="", max_length=1000)
 
-    @field_validator('tech_skills', 'soft_skills', mode='before')
+    @field_validator("tech_skills", "soft_skills", mode="before")
     @classmethod
-    def parse_skills(cls, v):
-        if isinstance(v, str):
-            return [s.strip() for s in v.split(',') if s.strip()]
-        return v
+    def parse_skills(cls, value):
+        if isinstance(value, str):
+            value = value[:2000].split(",")
+        return [s.strip() for s in value if s.strip()] if isinstance(value, list) else value
+
+
+class MatchReason(BaseModel):
+    source: str   # which answer it came from, e.g. "Interest"
+    answer: str   # what the student typed
+    matches: str  # the career keyword it matched
+
 
 class CareerRecommendation(BaseModel):
     career_title: str
-    match_score: float
+    match_level: str    # "Strong", "Good" or "Possible"
+    match_score: float  # text similarity used for ordering; not a probability
     description: str
     why_it_matches: str
+    reasons: List[MatchReason] = []
     recommended_skills: List[str]
     potential_jobs: List[str]
     salary_range: str
@@ -31,31 +42,22 @@ class CareerRecommendation(BaseModel):
     work_life_balance: str
     entry_difficulty: str
     top_employers: List[str]
-    radar_dimensions: Optional[dict] = {}
 
-class FeatureImportance(BaseModel):
-    name: str
-    value: float
 
 class GuidanceResponse(BaseModel):
     is_valid: bool = True
-    validation_message: Optional[str] = ""
-    ml_recommendations: List[dict]
-    career_details: List[CareerRecommendation]
-    explanation: Optional[str] = ""
-    top_features: Optional[List[FeatureImportance]] = []
-    career_twin: Optional[List[dict]] = []
-    skill_gap: Optional[List[str]] = []
-    skill_resources: Optional[dict] = {}
+    validation_message: str = ""
+    career_details: List[CareerRecommendation] = []
+    skill_gap: List[str] = []
+
 
 class ChatMessage(BaseModel):
-    message: str
-    session_id: str
-    personality: Optional[str] = "professional" # "professional" or "friendly"
-    context: Optional[dict] = {}
+    message: str = Field(min_length=1, max_length=2000)
+    session_id: str = Field(max_length=100)
+    context: Optional[UserAssessment] = None
+
 
 class ChatResponse(BaseModel):
     response: str
     intent: str
-    data: Optional[GuidanceResponse] = None
-    suggestions: Optional[List[str]] = []
+    suggestions: List[str] = []

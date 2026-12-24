@@ -1,13 +1,10 @@
-mysql-connector-python
-fastapi
-uvicorn
-pydantic
-python-dotenv
-cors
-python-multipart
-pandas
-numpy
-scipy
-scikit-learn
-joblib
-shap
+fastapi>=0.115,<1
+uvicorn>=0.30,<1
+pydantic>=2.7,<3
+python-dotenv>=1.0,<2
+python-multipart>=0.0.18,<1
+PyJWT>=2.9,<3
+passlib>=1.7.4,<2
+scikit-learn>=1.5,<2
+# Only for DB_ENGINE=mysql:
+# mysql-connector-python>=9,<10

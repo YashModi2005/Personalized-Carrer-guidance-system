@@ -1,315 +1,181 @@
-import logging
-import asyncio
+"""The career coach: a rule-based chat that answers a fixed list of topics.
+
+It looks for key phrases in the message and replies with facts about the student's
+top match. It is not a language model and says so when it has no answer.
+"""
 import re
-from typing import Dict, List, Optional
-from concurrent.futures import ThreadPoolExecutor
+from typing import Optional
 
 import database
-from schemas import ChatMessage, ChatResponse, UserAssessment, GuidanceResponse
-from model import get_career_guidance
-from explainable_ai import explain_prediction
-from personalization_service import find_career_twins
-from skill_analyzer import analyze_skill_gap
+from career_data import CAREER_METADATA
+from matcher import get_career_guidance
+from schemas import ChatMessage, ChatResponse, GuidanceResponse, UserAssessment
 
-logger = logging.getLogger("career-coach-agent")
+# Checked from top to bottom, so specific topics come before broad ones.
+INTENTS = [(name, re.compile(pattern, re.I)) for name, pattern in [
+    ("interview_mode", r"\b(mock interview|(start|begin) (an |the |my )?interview|practi[cs]e (interview|questions?)|interview (practi[cs]e|questions?)|test me|quiz me|ask me)\b"),
+    ("dislike", r"\b((don'?t|do not|didn'?t|never) (really )?(like|enjoy|want|love)|hate|dislike|not interested|bored of)\b"),
+    ("interview_tips", r"\binterviews?\b"),
+    ("negotiate", r"\bnegotiat\w*"),
+    ("salary", r"\b(salar(y|ies)|pay|paid|money|package|compensation|earn\w*|income|lpa|ctc)\b"),
+    ("certificates", r"\b(cert\w*|courses?)\b"),
+    ("portfolio", r"\b(portfolio|projects?|github|resume|cv)\b"),
+    ("employers", r"\b(hire|hires|hiring|employers?|compan(y|ies)|recruiters?)\b"),
+    ("daily_life", r"\b(daily|day to day|typical day|work.?life|balance|stress\w*|challeng\w*|working hours)\b"),
+    ("difficulty", r"\b(how (long|hard|difficult|tough)|difficult\w*|months|years|duration)\b"),
+    ("growth", r"\b(grow(ing|th|s)?|demand|outlook|scope|future|stable)\b"),
+    ("explanation", r"\b(why|reasons?|explain|evidence|how (does|did|do) (this|it|i|you) match)\b"),
+    ("alternatives", r"\b(other|another|alternatives?|different|else|second|similar|compare)\b"),
+    ("skill_gap", r"\b(gaps?|missing|lack\w*|improve|weak\w*)\b"),
+    ("roadmap", r"\b(road ?map|steps?|begin|start|plan|milestones?|how (do|can|to) i? ?become|what next|next)\b"),
+    ("skills", r"\b(skills?|tools?|tech(nical)? stack|stack|learn|study|requirements?|need to know)\b"),
+    ("roles", r"\b(roles?|positions?|titles?|jobs?)\b"),
+    ("top_match", r"\b(match\w*|careers?|paths?|recommend\w*|suggest\w*|predict\w*|results?)\b"),
+    ("greeting", r"^\W*(hi+|hello|hey|namaste|good (morning|afternoon|evening))\b"),
+    ("thanks", r"\b(thanks?|thank you|great|ok(ay)?|cool)\b"),
+    ("help", r"\b(help|what can you do|topics?|coach)\b"),
+]]
 
-# Shared executor for heavy ML tasks
-_agent_executor = ThreadPoolExecutor(max_workers=3)
+QUESTION = re.compile(r"Question (\d+) of \d+")
+STOP_INTERVIEW = re.compile(r"\b(end|stop|exit|quit|finish)\b", re.I)
+DEFAULT_QUESTIONS = [
+    "Tell me about a project you worked on and what your part was.",
+    "Describe a problem that was hard to solve. How did you solve it?",
+    "Why do you want to work in this field?",
+]
+ESTIMATE = "This is a rough US figure without a checked source, so look up current local numbers before you rely on it."
+MENU = ["What's my top match?", "Show my roadmap", "What skills am I missing?", "Start mock interview", "Interview tips", "What is the salary?"]
+
+
+def detect_intent(message: str) -> str:
+    message = message.replace("\u2019", "'")
+    return next((name for name, pattern in INTENTS if pattern.search(message)), "unknown")
+
+
+def join(items) -> str:
+    return ", ".join(items)
+
 
 class CareerCoachAgent:
-    def __init__(self):
-        # Base Personalities
-        self.personalities = {
-            "professional": (
-                "You are a Senior Strategic AI Career Coach. "
-                "Personality: Executive, precise, and data-obsessed. "
-                "Goal: Provide high-fidelity career guidance mapping the user's current 'Input Signals' to 'Market Trajectories'. "
-                "Rule: Always reference at least one specific skill from the user's profile."
-            ),
-            "friendly": (
-                "You are a Friendly Career Mentor (Bhai/Friend). "
-                "Personality: Warm, encouraging, and uses Hinglish (mix of Hindi and English) occasionally. "
-                "Goal: Make career planning feel easy and stress-free. Use terms like 'Bhai', 'Don't worry', 'Sahi hai'. "
-                "Rule: Keep responses conversational but still data-driven."
-            )
-        }
-        
-        # Regex Intents (Expanded for robustness)
-        self.intents = {
-            "prediction": re.compile(r"\b(predict|recommend|career|suggest|match|path|jobs|future)\b", re.I),
-            "skill_guidance": re.compile(r"\b(skill|learn|study|roadmap|gap|improve|course|resources|mastery)\b", re.I),
-            "explanation": re.compile(r"\b(why|reason|explain|how match|logic|evidence)\b", re.I),
-            "personalization": re.compile(r"\b(similar|twin|people like me|benchmark|comparison|peers)\b", re.I),
-            "greeting": re.compile(r"\b(hello|hi|hey|greetings|start|startup|coach|help)\b", re.I),
-            "roadmap_query": re.compile(r"\b(roadmap|path|steps|journey|process|milestones|plan)\b", re.I),
-            "skills_query": re.compile(r"\b(what skills|tools|tech stack|knowledge|stack|requirements)\b", re.I),
-            "roles_query": re.compile(r"\b(jobs|roles|titles|positions|careers|market)\b", re.I),
-            "salary_faq": re.compile(r"\b(salary|negotiate|pay|money|package|compensation|earnings)\b", re.I),
-            "interview_faq": re.compile(r"\b(interview|questions|prep|prepare|tips|assessment)\b", re.I),
-            "portfolio_faq": re.compile(r"\b(portfolio|projects|showcase|github|resume|cv)\b", re.I),
-            "cert_faq": re.compile(r"\b(cert|certificate|credentials|badges|learning|study|courses)\b", re.I),
-            "interview_mode": re.compile(r"\b(mock interview|start interview|practice questions|test me|ask me|interview practice)\b", re.I)
-        }
+    def process_message(self, chat: ChatMessage, user_id: int) -> ChatResponse:
+        guidance = self._guidance(chat.context, user_id)
+        if guidance is None:
+            return self._reply(
+                "no_profile", "I don't have your results yet. Please complete the career assessment first, then ask me again.", [])
 
-    def _get_mastery_time(self, difficulty: str) -> str:
-        """Calculate estimated learning curve based on trajectory difficulty."""
-        mapping = {
-            "High": "Accelerated Mastery (6-9 Months)",
-            "Medium": "Strategic Focus (3-5 Months)",
-            "Low": "Rapid Deployment (1-2 Months)"
-        }
-        return mapping.get(difficulty, "Standard Development (4 Months)")
+        top = guidance.career_details[0]
+        previous = database.get_user_chats(user_id, limit=1, session_id=chat.session_id)
+        asked = QUESTION.search(previous[-1]["response"]) if previous else None
+        if asked:  # an interview is running, so this message is an answer
+            if STOP_INTERVIEW.search(chat.message) and len(chat.message.split()) <= 4:
+                return self._reply("interview_mode", "Interview ended. You can start it again at any time.", ["Interview tips", "Show my roadmap"])
+            return self._interview(top.career_title, int(asked.group(1)) + 1)
 
-    async def _get_context(self, user_id: int, session_id: Optional[str] = None) -> str:
-        """Build a context string from DB history and latest recommendations."""
-        if not user_id:
-            return ""
-            
-        # 1. Fetch Chat History (Last 5 in current session or global fallback)
-        history = database.get_user_chats(user_id, limit=5, session_id=session_id)
-        history_str = "\n".join([f"User: {c['message']}\nAI: {c['response']}" for c in history])
-        
-        # 2. Fetch Latest Recommendation
-        rec = database.get_latest_recommendation(user_id)
-        rec_str = ""
-        if rec:
-            rec_str = (
-                f"\n[Context: User is interested in {rec['interests']}. "
-                f"Top Career Match: {rec['predicted_career']} ({int(rec['match_score']*100)}% match).]"
-            )
-            
-        return f"{history_str}\n{rec_str}\n"
-
-    def _detect_intent(self, message: str) -> str:
-        msg = message.lower()
-        
-        # Priority: Check all registered intents in self.intents
-        for name, pattern in self.intents.items():
-            if pattern.search(msg):
-                return name
-                
-        return "general"
-
-    async def process_message(self, chat_msg: ChatMessage, user_id: Optional[int] = None) -> ChatResponse:
-        message = chat_msg.message
-        context_data = chat_msg.context # Frontend state fallback
-        session_id = chat_msg.session_id
-        personality_key = chat_msg.personality or "professional"
-        system_prompt = self.personalities.get(personality_key, self.personalities["professional"])
-        
-        intent = self._detect_intent(message)
-        logger.info(f"User {user_id} | Session: {session_id} | Personality: {personality_key} | Intent: {intent}")
-        
-        # Build context/history string (logged for terminal debug)
-        history_context = await self._get_context(user_id, session_id=session_id)
-        
-        loop = asyncio.get_event_loop()
-
-        # Handle Intent: Greeting
-        if intent == "greeting":
-            return ChatResponse(
-                response=(
-                    "Hello! I am your Professional AI Career Coach. I've analyzed your profile and I am ready to guide you. "
-                    "**I can help you with these questions:**"
-                ),
-                intent="greeting",
-                suggestions=[
-                    "What's my top match?", 
-                    "Show my roadmap", 
-                    "What skills do I need?", 
-                    "Start Mock Interview", 
-                    "Interview tips", 
-                    "Salary advice"
-                ]
-            )
-
-        # Profile Resolution
-        profile_data = context_data
-        rec = database.get_latest_recommendation(user_id) if user_id else None
-        
-        if not profile_data and not rec:
-            return ChatResponse(
-                response="I'd love to help, but I don't have your career profile yet. Please complete the assessment first!",
-                intent="general"
-            )
-
-        # Construct assessment object
-        if profile_data:
-            assessment = UserAssessment(**profile_data)
-        else:
-            assessment = UserAssessment(
-                name=rec["name"],
-                academic_percentage=rec["academic_percentage"],
-                interests=rec["interests"],
-                tech_skills=rec["tech_skills"].split(',') if isinstance(rec["tech_skills"], str) else rec["tech_skills"],
-                soft_skills=rec["soft_skills"].split(',') if isinstance(rec["soft_skills"], str) else rec["soft_skills"],
-                extracurriculars=rec["extracurriculars"]
-            )
-
-        # Handle Intent: Prediction
-        if intent == "prediction":
-            try:
-                guidance = await loop.run_in_executor(_agent_executor, get_career_guidance, assessment)
-                top = guidance.career_details[0]
-                mastery = self._get_mastery_time(top.entry_difficulty)
-                response = (
-                    f"Based on your profile synchronization, **{top.career_title}** remains your strongest trajectory "
-                    f"with a {int(top.match_score * 100)}% accuracy rating. {top.why_it_matches}\n\n"
-                    f"**Learning Curve:** {mastery}"
-                )
-                return ChatResponse(response=response, intent="prediction", data=guidance, suggestions=["Why this career?", "What are the skill gaps?"])
-            except Exception as e:
-                logger.error(f"Agent Prediction Error: {e}")
-                return ChatResponse(response="I'm having trouble analyzing your profile. Could you try refreshing your assessment?", intent="general")
-
-        # Handle Intent: Skill Guidance
-        if intent == "skill_guidance":
-            try:
-                career_title = rec["predicted_career"] if rec else (await loop.run_in_executor(_agent_executor, get_career_guidance, assessment)).career_details[0].career_title
-                gap = await loop.run_in_executor(_agent_executor, analyze_skill_gap, career_title, assessment.tech_skills, assessment.soft_skills)
-                
-                # Fetch mastery time if we have metadata
-                import model
-                meta = model.CAREER_METADATA.get(career_title, {})
-                mastery = self._get_mastery_time(meta.get("entry_difficulty", "Medium"))
-                
-                response = (
-                    f"For the **{career_title}** path, your primary growth areas are: {', '.join(gap[:3])}. "
-                    f"Mastering these will hyper-accelerate your growth! estimated **Learning Curve:** {mastery}."
-                )
-                return ChatResponse(response=response, intent="skill_guidance", suggestions=["Show resources", "How does this match?"])
-            except Exception as e:
-                return ChatResponse(response="Your current skills provide a solid foundation. Focus on technical depth and project work.", intent="general")
-
-        # Handle Intent: Explanation
-        if intent == "explanation":
-            try:
-                career_title = rec["predicted_career"] if rec else (await loop.run_in_executor(_agent_executor, get_career_guidance, assessment)).career_details[0].career_title
-                xai_data = await loop.run_in_executor(_agent_executor, explain_prediction, assessment, career_title)
-                return ChatResponse(response=xai_data["explanation"], intent="explanation", suggestions=["What skills do I need?", "Show similar profiles"])
-            except Exception as e:
-                return ChatResponse(response="This career matches your combined academic performance and technical interests.", intent="general")
-
-        # Handle Intent: Personalization
-        if intent == "personalization":
-            try:
-                twins = await loop.run_in_executor(_agent_executor, find_career_twins, assessment)
-                paths = ", ".join([t['predicted_career_path'] for t in twins[:2]])
-                response = f"People with profiles similar to yours often pursue paths like: {paths}. It's a proven roadmap for success!"
-                return ChatResponse(response=response, intent="personalization", suggestions=["Bridge my skill gap", "Salary details"])
-            except Exception as e:
-                return ChatResponse(response="Many successful professionals with your skill set have found great careers in various technical domains.", intent="general")
-
-        # Handle Intent: Roadmap
-        if intent == "roadmap_query":
-            import model
-            career_title = rec["predicted_career"] if rec else (await loop.run_in_executor(_agent_executor, get_career_guidance, assessment)).career_details[0].career_title
-            meta = model.CAREER_METADATA.get(career_title, {})
-            steps = meta.get("learning_roadmap", ["Master core fundamentals", "Build projects", "Apply for internships"])
-            response = f"Your personalized journey to becoming a **{career_title}** involves these key milestones:\n\n" + "\n".join([f"{i+1}. {step}" for i, step in enumerate(steps)])
-            return ChatResponse(response=response, intent="roadmap_query", suggestions=["What skills are needed?", "Show similar profiles"])
-
-        # Handle Intent: Recommended Skills
-        if intent == "skills_query":
-            import model
-            career_title = rec["predicted_career"] if rec else (await loop.run_in_executor(_agent_executor, get_career_guidance, assessment)).career_details[0].career_title
-            meta = model.CAREER_METADATA.get(career_title, {})
-            skills = meta.get("recommended_skills", [])
-            tech = meta.get("tech_stack", [])
-            response = f"To excel in the **{career_title}** domain, you should prioritize these skills:\n\n* **Core**: {', '.join(skills)}\n* **Tech Stack**: {', '.join(tech)}"
-            return ChatResponse(response=response, intent="skills_query", suggestions=["How long to master these?", "Show roadmap"])
-
-        # Handle Intent: Potential Roles
-        if intent == "roles_query":
-            import model
-            career_title = rec["predicted_career"] if rec else (await loop.run_in_executor(_agent_executor, get_career_guidance, assessment)).career_details[0].career_title
-            meta = model.CAREER_METADATA.get(career_title, {})
-            roles = meta.get("potential_jobs", ["Specialist", "Consultant", "Lead"])
-            response = f"The **{career_title}** path opens doors to several exciting roles, such as: **{', '.join(roles)}**. Which of these interests you most?"
-            return ChatResponse(response=response, intent="roles_query", suggestions=["What's the salary?", "Describe the roadmap"])
-
-        # Handle Intent: Salary FAQ
-        if intent == "salary_faq":
-            return ChatResponse(
-                response=(
-                    "When negotiating salary, research market rates for your role (e.g., Glassdoor). "
-                    "Focus on the value you bring and your technical specialized skills. Always ask for a "
-                    "range and be prepared to discuss total compensation, including benefits."
-                ),
-                intent="salary_faq",
-                suggestions=["Average salary for my role", "How to negotiate?"]
-            )
-
-        # Handle Intent: Interview FAQ
-        if intent == "interview_faq":
-            return ChatResponse(
-                response=(
-                    "To ace your interview: 1. Research the company thoroughly. 2. Practice STAR method for "
-                    "behavioral questions. 3. Be ready for a live technical assessment or portfolio review. "
-                    "Always have 3 questions ready to ask the interviewer!"
-                ),
-                intent="interview_faq",
-                suggestions=["Common coding questions", "Mock interview tips"]
-            )
-
-        # Handle Intent: Portfolio FAQ
-        if intent == "portfolio_faq":
-            return ChatResponse(
-                response=(
-                    "A great portfolio should showcase 3-5 high-quality projects. Focus on 'Process over Result'—"
-                    "explain the problem you solved, the tools used, and the impact. Use platforms like GitHub "
-                    "for code or Behance for design."
-                ),
-                intent="portfolio_faq",
-                suggestions=["Show project ideas", "How to host my portfolio?"]
-            )
-
-        # Handle Intent: Certification FAQ
-        if intent == "cert_faq":
-            return ChatResponse(
-                response=(
-                    "Certifications validate your skills but don't replace projects. For technical roles, "
-                    "look into platform-specific certs (AWS, Google Cloud, Cisco) or specialized ones (OSCP for security). "
-                    "Continuous learning is key in this rapidly evolving market."
-                ),
-                intent="cert_faq",
-                suggestions=["Top certs for my role", "Learning roadmap"]
-            )
-
-        # Handle Intent: Interview Mode (Dynamic Q&A)
+        intent = detect_intent(chat.message)
         if intent == "interview_mode":
-            import model
-            career_title = rec["predicted_career"] if rec else (await loop.run_in_executor(_agent_executor, get_career_guidance, assessment)).career_details[0].career_title
-            meta = model.CAREER_METADATA.get(career_title, {})
-            questions = meta.get("interview_questions", ["What are your long-term career goals?", "Tell me about a challenging project you've worked on.", "How do you stay updated with industry trends?"])
-            
-            # Check history to see how many questions were asked
-            asked_count = 0
-            for c in (database.get_user_chats(user_id, limit=10, session_id=session_id) if user_id else []):
-                if any(q in c['response'] for q in questions):
-                    asked_count += 1
-            
-            if asked_count < len(questions):
-                next_q = questions[asked_count]
-                response = (
-                    f"### 🎙️ Neural Interview Mode: **{career_title}**\n"
-                    f"Let's test your readiness! Question {asked_count + 1} of {len(questions)}:\n\n"
-                    f"**{next_q}**"
-                )
-                return ChatResponse(response=response, intent="interview_mode", suggestions=["Skip to next", "I'm not sure", "End interview"])
-            else:
-                return ChatResponse(
-                    response="You've completed all the practice questions for this role! Great job. Would you like to review your roadmap or explore other careers?",
-                    intent="interview_mode",
-                    suggestions=["Show roadmap", "Check skill gaps"]
-                )
+            return self._interview(top.career_title, 1)
+        text, suggestions = self._answer(intent, guidance)
+        return self._reply(intent, text, suggestions)
 
-        # Default Response
-        return ChatResponse(
-            response="That's a great point. As your career coach, I'm here to navigate your potential. Would you like to discuss your latest matches or explore missing skills?",
-            intent="general",
-            suggestions=["Top career match", "Skill roadmap", "Similar profiles"]
+    @staticmethod
+    def _reply(intent, text, suggestions) -> ChatResponse:
+        return ChatResponse(response=text, intent=intent, suggestions=suggestions)
+
+    @staticmethod
+    def _guidance(profile: Optional[UserAssessment], user_id: int) -> Optional[GuidanceResponse]:
+        """Results for the profile on screen, or else for the student's last saved assessment."""
+        if profile is None:
+            saved = database.get_latest_recommendation(user_id)
+            if not saved:
+                return None
+            profile = UserAssessment(**{k: saved[k] for k in UserAssessment.model_fields})
+        guidance = get_career_guidance(profile)
+        return guidance if guidance.is_valid else None
+
+    def _interview(self, career: str, number: int) -> ChatResponse:
+        questions = CAREER_METADATA[career].get("interview_questions", DEFAULT_QUESTIONS)
+        if number > len(questions):
+            return self._reply(
+                "interview_mode",
+                "That was the last question. I can't grade answers, so go through them with a teacher, a friend or someone in the field.",
+                ["Interview tips", "What skills am I missing?"])
+        intro = (
+            f"### Mock interview: {career}\nWrite your answer and I will ask the next question. I can't grade answers.\n\n"
+            if number == 1 else ""
         )
+        return self._reply(
+            "interview_mode", f"{intro}Question {number} of {len(questions)}:\n\n**{questions[number - 1]}**",
+            ["Skip to next", "End interview"])
 
-# Singleton Instance
+    @staticmethod
+    def _answer(intent: str, guidance: GuidanceResponse):
+        top, others = guidance.career_details[0], guidance.career_details[1:]
+        name = f"**{top.career_title}**"
+
+        if intent == "top_match":
+            return (f"Your closest match is {name} ({top.match_level.lower()} match). {top.why_it_matches}",
+                    ["Why this career?", "Show other careers", "Show my roadmap"])
+        if intent == "explanation":
+            lines = "\n".join(f"- You wrote **{r.answer}** ({r.source.lower()}), which matches *{r.matches}*" for r in top.reasons)
+            return (f"{name} came first because of what you typed:\n\n{lines}\n\n"
+                    "The match compares your words with each career's description. It does not measure your ability.",
+                    ["Show other careers", "What skills am I missing?"])
+        if intent == "alternatives":
+            if not others:
+                return (f"{name} was the only career that matched your answers. Adding more interests or skills to the assessment will bring up others.",
+                        ["Why this career?", "Show my roadmap"])
+            lines = "\n".join(f"- **{c.career_title}** ({c.match_level.lower()} match): {c.why_it_matches}" for c in others[:4])
+            return f"Your other matches are:\n\n{lines}", ["Why this career?", "What skills am I missing?"]
+        if intent == "dislike":
+            rest = f" Your other matches right now are {join(c.career_title for c in others[:3])}." if others else ""
+            return (f"I can't remove something from your results in chat. Take the assessment again and leave out what you don't enjoy, and the matches will change.{rest}",
+                    ["Show other careers", "Why this career?"])
+        if intent == "skill_gap":
+            if not guidance.skill_gap:
+                return (f"You already listed every skill I recommend for {name}. Next, show them in a project.", ["Portfolio advice", "Start mock interview"])
+            return (f"For {name}, you did not mention: **{join(guidance.skill_gap)}**. If you know some of them already, add them to your assessment.",
+                    ["Show my roadmap", "What tools are used?"])
+        if intent == "skills":
+            return (f"For {name}, these matter most:\n\n- **Skills:** {join(top.recommended_skills)}\n- **Tools:** {join(top.tech_stack)}",
+                    ["What skills am I missing?", "Show my roadmap"])
+        if intent == "roadmap":
+            steps = "\n".join(f"{i}. {step}" for i, step in enumerate(top.learning_roadmap, 1))
+            return f"Steps towards {name}:\n\n{steps}", ["What skills am I missing?", "How hard is it?"]
+        if intent == "roles":
+            return f"With {name} you could apply for: {join(top.potential_jobs)}.", ["Who will hire me?", "What is the salary?"]
+        if intent == "employers":
+            return (f"Examples of employers for {name}: {join(top.top_employers)}. These are examples, not current openings.",
+                    ["What jobs can I get?", "Interview tips"])
+        if intent == "salary":
+            return f"{name}: {top.salary_range} per year. {ESTIMATE}", ["How do I negotiate?", "Is this a growing field?"]
+        if intent == "growth":
+            return f"Outlook for {name}: {top.growth_outlook}. {ESTIMATE}", ["Who will hire me?", "What is the salary?"]
+        if intent == "difficulty":
+            return (f"Difficulty of entering {name}: {top.entry_difficulty}. I don't have a reliable time estimate, because it depends on where you start.",
+                    ["Show my roadmap", "What skills am I missing?"])
+        if intent == "daily_life":
+            return (f"Work-life balance for {name}: {top.work_life_balance}.\n\n**Main challenges:** {top.core_challenges}",
+                    ["What jobs can I get?", "How hard is it?"])
+        if intent == "interview_tips":
+            return ("Three things that help in any interview:\n\n1. Read about the company and the role.\n"
+                    "2. Prepare two or three real examples: the situation, what you did, and the result.\n"
+                    "3. Bring questions of your own.", ["Start mock interview", "Portfolio advice"])
+        if intent == "negotiate":
+            return ("Look up what the role pays in your city, give a range instead of one number, and support it with your skills and results. "
+                    "Ask about benefits too, not only the salary.", ["What is the salary?", "Interview tips"])
+        if intent == "portfolio":
+            return ("Show three to five projects you can explain well. For each one, say what the problem was, what you did and what came out of it. "
+                    f"For {name}, try to use some of these: {join(top.tech_stack)}.", ["What skills am I missing?", "Interview tips"])
+        if intent == "certificates":
+            return (f"I don't have a checked list of courses. Look for ones that teach the skills for {name}: {join(guidance.skill_gap or top.recommended_skills)}. "
+                    "A certificate helps most when you also have a project that uses the skill.", ["What skills am I missing?", "Portfolio advice"])
+        if intent == "greeting":
+            return f"Hello! Your closest match is {name}. Ask me about any of these:", MENU
+        if intent == "thanks":
+            return "You're welcome. Is there anything else you want to know?", MENU
+        if intent == "help":
+            return "I answer a fixed set of questions about your career results. Pick one of these:", MENU
+        return ("I don't have an answer to that. I can only answer a fixed set of questions about your results, in English. Try one of these:", MENU)
+
+
 coach_agent = CareerCoachAgent()

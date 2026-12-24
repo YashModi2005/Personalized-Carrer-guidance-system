@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { Shield, User, Lock, ArrowRight, UserPlus, LogIn, Sparkles, Globe, Cpu } from 'lucide-react';
+import { Shield, User, Lock, ArrowRight, Sparkles, Compass } from 'lucide-react';
 import Toast from './Toast';
+import { errorText } from '../api';
 
 const Auth = ({ onLogin, apiBaseUrl }) => {
     const [isLogin, setIsLogin] = useState(true);
@@ -11,13 +12,11 @@ const Auth = ({ onLogin, apiBaseUrl }) => {
         secretKey: ''
     });
     const [loading, setLoading] = useState(false);
-    const [error, setError] = useState(null);
     const [toast, setToast] = useState(null);
 
     const handleSubmit = async (e) => {
         e.preventDefault();
         setLoading(true);
-        setError(null);
 
         const endpoint = isLogin ? '/auth/login' : '/auth/signup';
 
@@ -52,7 +51,7 @@ const Auth = ({ onLogin, apiBaseUrl }) => {
 
             const data = await res.json();
 
-            if (!res.ok) throw new Error(data.detail || 'Authentication failed');
+            if (!res.ok) throw new Error(errorText(data, 'Please check your details and try again.'));
 
             if (isLogin) {
                 onLogin(data.access_token, data.role);
@@ -62,7 +61,6 @@ const Auth = ({ onLogin, apiBaseUrl }) => {
             }
         } catch (err) {
             setToast({ message: err.message, type: 'error' });
-            setError(err.message);
         } finally {
             setLoading(false);
         }
@@ -73,31 +71,15 @@ const Auth = ({ onLogin, apiBaseUrl }) => {
             <div className="auth-side-branding">
                 <div className="branding-content">
                     <div className="branding-logo">
-                        <Cpu size={40} color="white" />
+                        <Compass size={40} color="white" />
                     </div>
                     <h1 className="branding-title">
-                        Navigate Your <br /> 
-                        <span style={{ color: '#60a5fa' }}>Future Self</span>
+                        Find Your <br />
+                        <span style={{ color: '#60a5fa' }}>Career</span>
                     </h1>
                     <p className="branding-subtitle">
-                        Experience the world's most advanced autonomous career guidance engine. 
-                        Powered by neural intelligence, designed for your unique trajectory.
+                        Tell us what you enjoy and what you can do, and see which careers fit.
                     </p>
-                    
-                    <div style={{ marginTop: '4rem', display: 'flex', gap: '2rem', justifyContent: 'center', opacity: 0.6 }}>
-                        <div style={{ textAlign: 'center' }}>
-                            <div style={{ fontSize: '1.5rem', fontWeight: '800' }}>98%</div>
-                            <div style={{ fontSize: '0.7rem', textTransform: 'uppercase' }}>Precision</div>
-                        </div>
-                        <div style={{ textAlign: 'center' }}>
-                            <div style={{ fontSize: '1.5rem', fontWeight: '800' }}>15k+</div>
-                            <div style={{ fontSize: '0.7rem', textTransform: 'uppercase' }}>Trajectories</div>
-                        </div>
-                        <div style={{ textAlign: 'center' }}>
-                            <div style={{ fontSize: '1.5rem', fontWeight: '800' }}>24/7</div>
-                            <div style={{ fontSize: '0.7rem', textTransform: 'uppercase' }}>Neural Sync</div>
-                        </div>
-                    </div>
                 </div>
             </div>
 
@@ -108,7 +90,7 @@ const Auth = ({ onLogin, apiBaseUrl }) => {
                             {isLogin ? 'Welcome Back' : 'Get Started'}
                         </h2>
                         <p style={{ color: 'var(--text-dim)', fontSize: '0.9rem' }}>
-                            {isLogin ? 'Enter your credentials to access the engine' : 'Create your neural profile to begin your journey'}
+                            {isLogin ? 'Sign in to see your results' : 'Create an account to take the assessment'}
                         </p>
                     </div>
 
@@ -149,7 +131,8 @@ const Auth = ({ onLogin, apiBaseUrl }) => {
                                 required
                                 value={formData.password}
                                 onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                                placeholder="Password"
+                                placeholder={isLogin ? 'Password' : 'Password (8+ characters, letters and numbers)'}
+                                minLength={isLogin ? undefined : 8}
                             />
                             <div className="input-icon">
                                 <Lock size={18} />
@@ -163,7 +146,7 @@ const Auth = ({ onLogin, apiBaseUrl }) => {
                                 onChange={(e) => setFormData({ ...formData, role: e.target.value })}
                                 style={{ appearance: 'none' }}
                             >
-                                <option value="student">User Account</option>
+                                <option value="student">Student</option>
                                 <option value="counselor">Admin</option>
                             </select>
                             <div className="input-icon">
@@ -192,20 +175,14 @@ const Auth = ({ onLogin, apiBaseUrl }) => {
                             style={{ width: '100%', marginTop: '1.5rem', justifyContent: 'center' }} 
                             disabled={loading}
                         >
-                            {loading ? 'Synchronizing...' : (
+                            {loading ? 'Please wait...' : (
                                 <>
-                                    {isLogin ? 'Authorize Access' : 'Initialize Profile'}
+                                    {isLogin ? 'Sign In' : 'Create Account'}
                                     <ArrowRight size={18} />
                                 </>
                             )}
                         </button>
                     </form>
-
-                    <div style={{ marginTop: '2.5rem', textAlign: 'center' }}>
-                        <p style={{ color: 'var(--text-dim)', fontSize: '0.85rem' }}>
-                            Secure environment. AES-256 Neural Encryption active.
-                        </p>
-                    </div>
                 </div>
             </div>
 

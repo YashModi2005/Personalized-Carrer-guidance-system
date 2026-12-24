@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
 import {
-    User, Brain, Target, Wrench, Lightbulb, Sparkles,
-    MoveRight, GraduationCap, Zap, Heart, ChevronLeft,
-    ChevronRight, Award, BookOpen, Activity, AlertCircle
+    User, Brain, Wrench, Lightbulb, Sparkles, GraduationCap,
+    Heart, ChevronLeft, ChevronRight, AlertCircle
 } from 'lucide-react';
 import Toast from './Toast';
+import { errorText } from '../api';
 
 /* ── Step definitions ───────────────────────────────────── */
 const STEPS = [
@@ -99,7 +99,6 @@ const FieldLabel = ({ icon: Icon, children, accent = '#1e3a5f' }) => (
 const Assessment = ({ onComplete, onBack, apiBaseUrl, apiHeaders }) => {
     const [step, setStep] = useState(1);
     const [isSubmitting, setIsSubmitting] = useState(false);
-    const [loadingMsg, setLoadingMsg] = useState("Initializing Engine...");
     const [toast, setToast] = useState(null);
     const [validationError, setValidationError] = useState(null);
     const [formData, setFormData] = useState({
@@ -116,34 +115,9 @@ const Assessment = ({ onComplete, onBack, apiBaseUrl, apiHeaders }) => {
 
     /* Validation per step */
     const isValidContent = (text) => {
-        if (!text) return false;
         const clean = text.trim();
-        
-        // 1. Min length check (Allow 2-char terms like AI, ML, UI if they are purely letters)
-        if (clean.length < 2) return false;
-        if (clean.length === 2) return /^[a-zA-Z]+$/.test(clean);
-        
-        // 2. Reject pure numbers
-        if (/^\d+$/.test(clean)) return false;
-
-        // 3. Reject repetitive junk (e.g. "aaaaa")
-        if (clean.length > 5 && /(.)\1{4,}/.test(clean.toLowerCase())) return false;
-
-        // 4. Alphabet ratio check (require at least 50% letters for longer terms)
-        const letters = [...clean].filter(char => /[a-zA-Z]/.test(char)).length;
-        if (letters / clean.length < 0.5) return false;
-
-        // 5. Numeric density check
-        const digits = [...clean].filter(char => /[0-9]/.test(char)).length;
-        if (digits > 3 && !clean.includes(' ')) {
-            if (clean.length > 10) return false;
-        }
-
-        // 6. Special character density check
-        const specialChars = [...clean].filter(char => !/[a-zA-Z0-9\s]/.test(char)).length;
-        if (specialChars / clean.length > 0.5) return false;
-        
-        return true;
+        // Short answers such as "C++" or "AI" are fine. The server decides if anything matches.
+        return clean.length >= 2 && /[a-zA-Z]/.test(clean) && !/(.)\1{4,}/.test(clean);
     };
 
     const canNext = () => {
@@ -159,11 +133,11 @@ const Assessment = ({ onComplete, onBack, apiBaseUrl, apiHeaders }) => {
     const handleNext = () => {
         setValidationError(null);
         if (step === 1 && !isValidContent(formData.interests)) {
-            setValidationError("Please provide a more descriptive interest (no excessive symbols).");
+            setValidationError("Please describe your interests using real words.");
             return;
         }
         if (step === 2 && (!isValidContent(formData.tech_skills) || !isValidContent(formData.soft_skills))) {
-            setValidationError("Please describe your skills using real words and avoid excessive symbols.");
+            setValidationError("Please describe your skills using real words.");
             return;
         }
 
@@ -176,28 +150,15 @@ const Assessment = ({ onComplete, onBack, apiBaseUrl, apiHeaders }) => {
         if (!canNext()) return;
 
         setIsSubmitting(true);
-        const messages = [
-            "Analyzing Interest Patterns...",
-            "Contextualizing Skill Gradients...",
-            "Mapping Core Aptitudes...",
-            "Finalizing Recommendations..."
-        ];
-        let i = 0;
-        const interval = setInterval(() => {
-            setLoadingMsg(messages[i % messages.length]);
-            i++;
-        }, 1500);
-
         try {
             const response = await fetch(`${apiBaseUrl}/recommend`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', ...apiHeaders },
                 body: JSON.stringify(formData),
             });
-            if (!response.ok) throw new Error('API Sync Failed');
             const data = await response.json();
-            clearInterval(interval);
-            
+            if (!response.ok) throw new Error(errorText(data, 'Please check your answers and try again.'));
+
             if (data.is_valid === false) {
                 setValidationError(data.validation_message || "Invalid input detected. Please refine your skills.");
                 setIsSubmitting(false);
@@ -207,10 +168,8 @@ const Assessment = ({ onComplete, onBack, apiBaseUrl, apiHeaders }) => {
             onComplete(formData, data);
         } catch (err) {
             console.error(err);
-            clearInterval(interval);
-            setToast({ message: "Neural Engine Sync Failed. Please retry.", type: 'error' });
-            setLoadingMsg("Engine Error. Retrying connection...");
-            setTimeout(() => setIsSubmitting(false), 2000);
+            setToast({ message: err instanceof TypeError ? 'Cannot reach the server. Is the backend running?' : err.message, type: 'error' });
+            setIsSubmitting(false);
         }
     };
 
@@ -224,8 +183,8 @@ const Assessment = ({ onComplete, onBack, apiBaseUrl, apiHeaders }) => {
                         <Brain size={48} className="text-primary" />
                     </div>
                 </div>
-                <h2 className="gradient-text" style={{ fontSize: '2.5rem', marginBottom: '1rem' }}>Processing Future</h2>
-                <p style={{ color: 'var(--text-muted)', fontSize: '1.2rem', letterSpacing: '0.05em' }}>{loadingMsg}</p>
+                <h2 className="gradient-text" style={{ fontSize: '2.5rem', marginBottom: '1rem' }}>Finding your matches</h2>
+                <p style={{ color: 'var(--text-muted)', fontSize: '1.2rem', letterSpacing: '0.05em' }}>This only takes a moment.</p>
             </div>
         );
     }
@@ -287,7 +246,7 @@ const Assessment = ({ onComplete, onBack, apiBaseUrl, apiHeaders }) => {
             {/* Header */}
             <div style={{ marginBottom: '2rem', textAlign: 'center' }}>
                 <h2 className="gradient-text" style={{ fontSize: '2.5rem', marginBottom: '0.5rem' }}>Career Assessment</h2>
-                <p style={{ color: 'var(--text-muted)', fontSize: '1.05rem' }}>Your personalized AI career blueprint</p>
+                <p style={{ color: 'var(--text-muted)', fontSize: '1.05rem' }}>Three short steps. The more specific you are, the better the matches.</p>
             </div>
 
             {/* Step progress bar */}
@@ -308,7 +267,7 @@ const Assessment = ({ onComplete, onBack, apiBaseUrl, apiHeaders }) => {
                 }}>
                     <AlertCircle size={20} style={{ color: '#ef4444', flexShrink: 0 }} />
                     <div style={{ flex: 1 }}>
-                        <h4 style={{ margin: 0, fontSize: '0.9rem', fontWeight: 800, color: '#b91c1c' }}>Analysis Blocked</h4>
+                        <h4 style={{ margin: 0, fontSize: '0.9rem', fontWeight: 800, color: '#b91c1c' }}>Please check your answers</h4>
                         <p style={{ margin: '0.1rem 0 0', fontSize: '0.8rem', color: '#dc2626', fontWeight: 500 }}>
                             {validationError}
                         </p>
@@ -357,6 +316,7 @@ const Assessment = ({ onComplete, onBack, apiBaseUrl, apiHeaders }) => {
                             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.72rem', color: '#94a3b8', marginTop: '0.3rem' }}>
                                 <span>50% (Pass)</span><span>75% (Merit)</span><span>100% (Distinction)</span>
                             </div>
+                            <p style={{ fontSize: '0.75rem', color: '#64748b', marginTop: '0.5rem' }}>Saved with your profile. It does not change your matches.</p>
                         </div>
 
                         <div className="input-group full-width">
@@ -476,7 +436,7 @@ const Assessment = ({ onComplete, onBack, apiBaseUrl, apiHeaders }) => {
                             style={{ flex: 1, justifyContent: 'center' }}
                         >
                             <Sparkles size={18} />
-                            Launch Analysis
+                            See My Matches
                         </button>
                     )}
                 </div>

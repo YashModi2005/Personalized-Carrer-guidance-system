@@ -1,20 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import {
-    Users,
-    Database,
-    Activity,
-    FileText,
-    Upload,
-    TrendingUp,
-    Search,
-    Eye,
-    X,
-    ChevronRight,
-    CheckCircle2,
-    AlertCircle,
-    History
-} from 'lucide-react';
+import { Users, Activity, TrendingUp, Search, Eye, X, ChevronRight, History } from 'lucide-react';
 import Toast from './Toast';
+import { errorText } from '../api';
 
 export default function AdminDashboard({ apiBaseUrl, apiHeaders }) {
     const [activeTab, setActiveTab] = useState('students');
@@ -23,15 +10,9 @@ export default function AdminDashboard({ apiBaseUrl, apiHeaders }) {
     const [loading, setLoading] = useState(true);
     const [toast, setToast] = useState(null);
     const [searchQuery, setSearchQuery] = useState('');
-    const [uploadStatus, setUploadStatus] = useState(null);
     const [selectedDossier, setSelectedDossier] = useState(null);
 
-    useEffect(() => {
-        fetchData();
-    }, []);
-
     const fetchData = async () => {
-        setLoading(true);
         try {
             const [regRes, statsRes] = await Promise.all([
                 fetch(`${apiBaseUrl}/admin/recommendations`, { headers: apiHeaders }),
@@ -39,8 +20,8 @@ export default function AdminDashboard({ apiBaseUrl, apiHeaders }) {
             ]);
 
             if (!regRes.ok || !statsRes.ok) {
-                const errorData = await regRes.json();
-                throw new Error(errorData.detail || 'Neural Sync Failed');
+                const errorData = await (regRes.ok ? statsRes : regRes).json();
+                throw new Error(errorText(errorData, 'Please try again.'));
             }
 
             const regData = await regRes.json();
@@ -49,34 +30,17 @@ export default function AdminDashboard({ apiBaseUrl, apiHeaders }) {
             setRegistrations(regData?.recommendations || []);
             setStats(statsData);
         } catch (err) {
-            console.error("Dashboard Sync Failed:", err);
-            setToast({ type: 'error', message: `Sync Interrupted: ${err.message}` });
+            console.error(err);
+            setToast({ type: 'error', message: `Could not load the records: ${err.message}` });
         } finally {
             setLoading(false);
         }
     };
 
-    const handleFileUpload = async (e) => {
-        const file = e.target.files[0];
-        if (!file) return;
-
-        const formData = new FormData();
-        formData.append('file', file);
-
-        setUploadStatus({ type: 'loading', message: 'Uploading vectorizing assets...' });
-
-        try {
-            const res = await fetch(`${apiBaseUrl}/admin/upload-dataset`, {
-                method: 'POST',
-                headers: apiHeaders,
-                body: formData
-            });
-            const data = await res.json();
-            setToast({ type: 'success', message: data.message });
-        } catch (err) {
-            setToast({ type: 'error', message: 'Nexus Sync Interrupted.' });
-        }
-    };
+    useEffect(() => {
+        fetchData();
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- load once when the page opens
+    }, []);
 
     const filteredRegistrations = (registrations || []).filter(r =>
         (r?.name || "").toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -96,8 +60,7 @@ export default function AdminDashboard({ apiBaseUrl, apiHeaders }) {
             {/* Sidebar */}
             <aside className="admin-sidebar">
                 <div style={{ marginBottom: '2.5rem' }}>
-                    <h3 style={{ fontSize: '1.8rem', fontWeight: 800, color: '#1e3a5f', marginBottom: '0.25rem', letterSpacing: '-0.02em' }}>NeuroControl</h3>
-                    <p style={{ fontSize: '0.7rem', color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.15em', fontWeight: 700, opacity: 0.8 }}>Counselor Nexus v2.0</p>
+                    <h3 style={{ fontSize: '1.8rem', fontWeight: 800, color: '#1e3a5f', marginBottom: '0.25rem', letterSpacing: '-0.02em' }}>Admin Panel</h3>
                 </div>
 
                 <nav style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
@@ -105,40 +68,22 @@ export default function AdminDashboard({ apiBaseUrl, apiHeaders }) {
                         active={activeTab === 'students'}
                         onClick={() => setActiveTab('students')}
                         icon={<Users size={20} />}
-                        label="Student Database"
+                        label="Assessments"
                     />
                     <TabButton
                         active={activeTab === 'analytics'}
                         onClick={() => setActiveTab('analytics')}
                         icon={<Activity size={20} />}
-                        label="Neural Analytics"
+                        label="Statistics"
                     />
-                    {/* Temporarily hidden: Dossier Payloads */}
-                    {/* <TabButton
-                        active={activeTab === 'datasets'}
-                        onClick={() => setActiveTab('datasets')}
-                        icon={<Database size={20} />}
-                        label="Dossier Payloads"
-                    /> */}
                     <TabButton
                         active={activeTab === 'inventory'}
                         onClick={() => setActiveTab('inventory')}
                         icon={<History size={20} />}
-                        label="Dossier Inventory"
+                        label="Students"
                     />
                 </nav>
 
-                <div className="section-divider"></div>
-
-                <div style={{ padding: '0 0.5rem', marginTop: 'auto' }}>
-                    <div className="admin-status-node">
-                        <span style={{ fontSize: '0.65rem', color: '#1e3a5f', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.15em', opacity: 0.6 }}>System Health</span>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                            <div className="pulse-green" style={{ width: '8px', height: '8px', background: '#10b981', borderRadius: '50%' }}></div>
-                            <span style={{ fontSize: '0.85rem', fontWeight: 800, color: '#1e3a5f' }}>OPERATIONAL</span>
-                        </div>
-                    </div>
-                </div>
             </aside>
 
             {/* Main Area */}
@@ -147,14 +92,14 @@ export default function AdminDashboard({ apiBaseUrl, apiHeaders }) {
                     <div className="admin-card">
                         <div className="admin-card-header">
                             <div>
-                                <h2 className="gradient-text" style={{ fontSize: '2.5rem', marginBottom: '0.25rem' }}>Voyager Records</h2>
-                                <p style={{ color: 'var(--text-muted)' }}>Telemetry from active career assessments</p>
+                                <h2 className="gradient-text" style={{ fontSize: '2.5rem', marginBottom: '0.25rem' }}>Assessments</h2>
+                                <p style={{ color: 'var(--text-muted)' }}>Every assessment taken by students</p>
                             </div>
                             <div className="admin-search-wrapper">
                                 <Search className="admin-search-icon" size={20} />
                                 <input
                                     className="input-vibrance admin-search-input"
-                                    placeholder="Locate student or trajectory..."
+                                    placeholder="Search by name or career..."
                                     value={searchQuery}
                                     onChange={(e) => setSearchQuery(e.target.value)}
                                 />
@@ -165,10 +110,10 @@ export default function AdminDashboard({ apiBaseUrl, apiHeaders }) {
                             <table className="admin-table">
                                 <thead>
                                     <tr>
-                                        <th>Voyager Identity</th>
-                                        <th>Target Trajectory</th>
-                                        <th>Neural Affinity</th>
-                                        <th>Sync Date</th>
+                                        <th>Student</th>
+                                        <th>Closest match</th>
+                                        <th>Match level</th>
+                                        <th>Date</th>
                                         <th>Actions</th>
                                     </tr>
                                 </thead>
@@ -177,22 +122,18 @@ export default function AdminDashboard({ apiBaseUrl, apiHeaders }) {
                                         <tr key={reg.id} className="admin-table-row">
                                             <td>
                                                 <div style={{ fontWeight: 800, fontSize: '1.1rem' }}>{reg.name}</div>
-                                                <div style={{ fontSize: '0.75rem', color: 'var(--text-dim)', textTransform: 'uppercase' }}>{reg.academic_percentage}% Proficiency</div>
+                                                <div style={{ fontSize: '0.75rem', color: 'var(--text-dim)', textTransform: 'uppercase' }}>{reg.academic_percentage}% academic score</div>
                                             </td>
                                             <td>
                                                 <span className="badge-neural" style={{ margin: 0, padding: '0.4rem 1rem' }}>{reg.predicted_career}</span>
                                             </td>
                                             <td>
-                                                <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
-                                                    <div className="resonance-bar-bg" style={{ width: '80px' }}>
-                                                        <div className="resonance-bar-fill" style={{ width: `${reg.match_score * 100}%` }}></div>
-                                                    </div>
-                                                    <span style={{ fontWeight: 900, color: 'var(--primary-light)' }}>{(reg.match_score * 100).toFixed(0)}%</span>
-                                                </div>
+                                                <span style={{ fontWeight: 800, color: 'var(--primary-light)' }}>{reg.match_level || 'Not rated'}</span>
                                             </td>
                                             <td style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>{new Date(reg.created_at).toLocaleDateString()}</td>
                                             <td>
                                                 <button
+                                                    aria-label={`View ${reg.name}`}
                                                     className="btn-outline"
                                                     style={{ padding: '0.6rem', borderRadius: '12px', border: '1px solid var(--glass-border)' }}
                                                     onClick={() => setSelectedDossier(reg)}
@@ -215,14 +156,14 @@ export default function AdminDashboard({ apiBaseUrl, apiHeaders }) {
                                 <div className="profile-badge">
                                     <TrendingUp color="var(--primary-light)" size={24} />
                                 </div>
-                                <h3 style={{ fontSize: '1.5rem', fontWeight: 800 }}>Trajectory Density</h3>
+                                <h3 style={{ fontSize: '1.5rem', fontWeight: 800 }}>Most common matches</h3>
                             </div>
                             <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem', maxHeight: '420px', overflowY: 'auto', paddingRight: '0.5rem' }} className="custom-scrollbar">
                                 {stats.top_career_trends.map((item, i) => (
                                     <div key={i} className="resonance-item">
                                         <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.6rem' }}>
                                             <span style={{ fontWeight: 700, fontSize: '0.95rem' }}>{item.career}</span>
-                                            <span style={{ color: 'var(--primary-light)', fontWeight: 800 }}>{item.count} Sessions</span>
+                                            <span style={{ color: 'var(--primary-light)', fontWeight: 800 }}>{item.count}</span>
                                         </div>
                                         <div className="resonance-bar-bg">
                                             <div className="resonance-bar-fill" style={{ width: `${(item.count / stats.total_sessions) * 100}%` }}></div>
@@ -237,20 +178,24 @@ export default function AdminDashboard({ apiBaseUrl, apiHeaders }) {
                                 <div className="profile-badge" style={{ background: 'rgba(14, 165, 233, 0.1)', borderColor: 'rgba(14, 165, 233, 0.2)' }}>
                                     <Activity color="var(--secondary)" size={24} />
                                 </div>
-                                <h3 style={{ fontSize: '1.5rem', fontWeight: 800 }}>Engine Efficacy</h3>
+                                <h3 style={{ fontSize: '1.5rem', fontWeight: 800 }}>Match levels</h3>
                             </div>
-                            <div style={{ textAlign: 'center', padding: '1rem 0 2rem' }}>
-                                <div style={{ fontSize: '4.5rem', fontWeight: 900 }} className="gradient-text">{stats.average_match_score}%</div>
-                                <p style={{ color: 'var(--text-muted)', letterSpacing: '0.2em', textTransform: 'uppercase', fontSize: '0.75rem' }}>Neural Confidence Mean</p>
+                            <div style={{ display: 'flex', justifyContent: 'space-around', textAlign: 'center', padding: '1rem 0 2rem' }}>
+                                {['Strong', 'Good', 'Possible'].map(level => (
+                                    <div key={level}>
+                                        <div style={{ fontSize: '2.5rem', fontWeight: 900 }} className="gradient-text">{stats.match_levels[level] || 0}</div>
+                                        <p style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>{level}</p>
+                                    </div>
+                                ))}
                             </div>
                             <div className="section-divider"></div>
                             <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                                 <div>
-                                    <p style={{ fontSize: '0.7rem', color: 'var(--text-dim)', textTransform: 'uppercase', marginBottom: '0.25rem' }}>Total Sessions</p>
+                                    <p style={{ fontSize: '0.7rem', color: 'var(--text-dim)', textTransform: 'uppercase', marginBottom: '0.25rem' }}>Assessments taken</p>
                                     <p style={{ fontSize: '1.75rem', fontWeight: 900 }}>{stats.total_sessions}</p>
                                 </div>
                                 <div>
-                                    <p style={{ fontSize: '0.7rem', color: 'var(--text-dim)', textTransform: 'uppercase', marginBottom: '0.25rem' }}>Unique Voyagers</p>
+                                    <p style={{ fontSize: '0.7rem', color: 'var(--text-dim)', textTransform: 'uppercase', marginBottom: '0.25rem' }}>Students</p>
                                     <p style={{ fontSize: '1.75rem', fontWeight: 900, color: 'var(--primary-light)' }}>{stats.total_users}</p>
                                 </div>
                             </div>
@@ -262,8 +207,8 @@ export default function AdminDashboard({ apiBaseUrl, apiHeaders }) {
                     <div className="admin-card">
                         <div className="admin-card-header" style={{ marginBottom: '2.5rem' }}>
                             <div>
-                                <h2 className="gradient-text" style={{ fontSize: '2.5rem', marginBottom: '0.25rem' }}>Dossier Inventory</h2>
-                                <p style={{ color: 'var(--text-muted)' }}>Aggregate telemetry archives by unique voyager identity</p>
+                                <h2 className="gradient-text" style={{ fontSize: '2.5rem', marginBottom: '0.25rem' }}>Students</h2>
+                                <p style={{ color: 'var(--text-muted)' }}>Each student and how many assessments they took</p>
                             </div>
                         </div>
 
@@ -271,10 +216,9 @@ export default function AdminDashboard({ apiBaseUrl, apiHeaders }) {
                             <table className="admin-table">
                                 <thead>
                                     <tr>
-                                        <th>Voyager Identity</th>
-                                        <th>Assessment Volume</th>
-                                        <th>Last Archive Date</th>
-                                        <th>Neural Link</th>
+                                        <th>Student</th>
+                                        <th>Assessments</th>
+                                        <th>Latest</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -288,7 +232,7 @@ export default function AdminDashboard({ apiBaseUrl, apiHeaders }) {
                                         <tr key={user.id} className="admin-table-row">
                                             <td>
                                                 <div style={{ fontWeight: 800, fontSize: '1.1rem' }}>{user.name}</div>
-                                                <div style={{ fontSize: '0.75rem', color: 'var(--text-dim)' }}>ID: {user.user_id || 'GUEST_VECT'}</div>
+                                                <div style={{ fontSize: '0.75rem', color: 'var(--text-dim)' }}>Account ID: {user.user_id || 'none'}</div>
                                             </td>
                                             <td>
                                                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
@@ -302,17 +246,10 @@ export default function AdminDashboard({ apiBaseUrl, apiHeaders }) {
                                                     }}>
                                                         {user.assessment_count}
                                                     </div>
-                                                    <span style={{ fontSize: '0.8rem', color: 'var(--text-dim)', fontWeight: 700, letterSpacing: '0.05em' }}>SESSIONS</span>
                                                 </div>
                                             </td>
                                             <td style={{ fontSize: '0.95rem', color: 'var(--text-muted)' }}>
                                                 {new Date(user.created_at).toLocaleDateString()}
-                                            </td>
-                                            <td>
-                                                <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', color: '#10b981', fontSize: '0.8rem', fontWeight: 800 }}>
-                                                    <div className="pulse-green" style={{ width: '8px', height: '8px', background: '#10b981', borderRadius: '50%' }}></div>
-                                                    SYNCED
-                                                </div>
                                             </td>
                                         </tr>
                                     ))}
@@ -404,36 +341,36 @@ function DossierModal({ data, onClose }) {
                 </button>
 
                 <div style={{ marginBottom: '3rem' }}>
-                    <h2 className="gradient-text" style={{ fontSize: '2.5rem', marginBottom: '0.5rem' }}>Voyager Dossier</h2>
-                    <p style={{ color: '#64748b', letterSpacing: '0.1em', textTransform: 'uppercase', fontSize: '0.8rem', fontWeight: 600 }}>Telemetry Archive for {data.name}</p>
+                    <h2 className="gradient-text" style={{ fontSize: '2.5rem', marginBottom: '0.5rem' }}>Assessment details</h2>
+                    <p style={{ color: '#64748b', letterSpacing: '0.1em', textTransform: 'uppercase', fontSize: '0.8rem', fontWeight: 600 }}>{data.name}</p>
                 </div>
 
                 <div className="admin-stat-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '1.5rem', marginBottom: '3rem', width: '100%' }}>
                     <div className="vibrance-card" style={{ padding: '1.5rem', background: '#f8fafc' }}>
-                        <p style={{ fontSize: '0.7rem', color: '#64748b', textTransform: 'uppercase', marginBottom: '0.75rem', letterSpacing: '0.05em', fontWeight: 700 }}>Predicted Career</p>
+                        <p style={{ fontSize: '0.7rem', color: '#64748b', textTransform: 'uppercase', marginBottom: '0.75rem', letterSpacing: '0.05em', fontWeight: 700 }}>Closest match</p>
                         <p style={{ fontSize: '1.4rem', fontWeight: 800, color: '#1e3a5f' }}>{data.predicted_career || 'Unknown'}</p>
                     </div>
                     <div className="vibrance-card" style={{ padding: '1.5rem', background: '#f8fafc' }}>
-                        <p style={{ fontSize: '0.7rem', color: '#64748b', textTransform: 'uppercase', marginBottom: '0.75rem', letterSpacing: '0.05em', fontWeight: 700 }}>Neural Affinity</p>
-                        <p style={{ fontSize: '1.4rem', fontWeight: 800, color: '#2563eb' }}>{data.match_score ? (data.match_score * 100).toFixed(1) : '0.0'}%</p>
+                        <p style={{ fontSize: '0.7rem', color: '#64748b', textTransform: 'uppercase', marginBottom: '0.75rem', letterSpacing: '0.05em', fontWeight: 700 }}>Match level</p>
+                        <p style={{ fontSize: '1.4rem', fontWeight: 800, color: '#2563eb' }}>{data.match_level || 'Not rated'}</p>
                     </div>
                     <div className="vibrance-card" style={{ padding: '1.5rem', background: '#f8fafc' }}>
-                        <p style={{ fontSize: '0.7rem', color: '#64748b', textTransform: 'uppercase', marginBottom: '0.75rem', letterSpacing: '0.05em', fontWeight: 700 }}>Academic Vector</p>
+                        <p style={{ fontSize: '0.7rem', color: '#64748b', textTransform: 'uppercase', marginBottom: '0.75rem', letterSpacing: '0.05em', fontWeight: 700 }}>Academic score</p>
                         <p style={{ fontSize: '1.4rem', fontWeight: 800, color: '#1e3a5f' }}>{data.academic_percentage || '0'}%</p>
                     </div>
                 </div>
 
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '2.5rem' }}>
-                    <DossierSection title="Neural Interests" content={data.interests} color="var(--primary-light)" />
-                    <DossierSection title="Technical Capabilities" content={data.tech_skills} color="var(--secondary)" />
-                    <DossierSection title="Cognitive Soft Skills" content={data.soft_skills} color="var(--accent)" />
-                    <DossierSection title="Extracurricular Trajectory" content={data.extracurriculars} color="var(--aurora-1)" />
+                    <DossierSection title="Interests" content={data.interests} color="var(--primary-light)" />
+                    <DossierSection title="Technical skills" content={data.tech_skills} color="var(--secondary)" />
+                    <DossierSection title="Soft skills" content={data.soft_skills} color="var(--accent)" />
+                    <DossierSection title="Activities" content={data.extracurriculars} color="var(--aurora-1)" />
                 </div>
 
                 <div className="section-divider" style={{ margin: '4rem 0 2rem' }}></div>
 
                 <div style={{ textAlign: 'right' }}>
-                    <button className="btn-vibrance" onClick={onClose} style={{ padding: '1rem 2.5rem', borderRadius: '14px' }}>Close Dossier</button>
+                    <button className="btn-vibrance" onClick={onClose} style={{ padding: '1rem 2.5rem', borderRadius: '14px' }}>Close</button>
                 </div>
             </div>
         </div>
@@ -448,7 +385,7 @@ function DossierSection({ title, content, color }) {
                 {title}
             </h4>
             <div className="vibrance-card" style={{ background: '#f8fafc', border: '1px solid rgba(30,58,95,0.08)', padding: '1.5rem', borderRadius: '18px' }}>
-                <p style={{ lineHeight: 1.7, color: '#1e3a5f', fontWeight: 500, opacity: 0.9, fontSize: '1rem' }}>{content || 'No telemetry recorded for this vector.'}</p>
+                <p style={{ lineHeight: 1.7, color: '#1e3a5f', fontWeight: 500, opacity: 0.9, fontSize: '1rem' }}>{content || 'Nothing entered.'}</p>
             </div>
         </div>
     );

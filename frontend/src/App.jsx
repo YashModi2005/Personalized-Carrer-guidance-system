@@ -2,19 +2,16 @@ import React, { useState } from 'react';
 import Navbar from './components/Navbar';
 import Home from './components/Home';
 import Assessment from './components/Assessment';
-import Chat from './components/Chat';
 import Dashboard from './components/Dashboard';
 import AdminDashboard from './components/AdminDashboard';
 import StudentDashboard from './components/StudentDashboard';
 import Auth from './components/Auth';
-
-const BACKEND_URL = 'http://localhost:8000';
+import { API_BASE } from './api';
 
 const App = () => {
   const [view, setView] = useState('home'); // 'home', 'assessment', 'dashboard', 'admin'
   const [userData, setUserData] = useState(null);
   const [results, setResults] = useState(null);
-  const [error, setError] = useState(null);
 
   // Auth State
   const [token, setToken] = useState(sessionStorage.getItem('cp_token'));
@@ -40,7 +37,6 @@ const App = () => {
   };
 
   const handleStart = () => {
-    setError(null);
     setView('assessment');
   };
 
@@ -53,7 +49,6 @@ const App = () => {
   const handleReset = () => {
     setUserData(null);
     setResults(null);
-    setError(null);
     setView('home');
   };
 
@@ -79,7 +74,7 @@ const App = () => {
                   <Assessment
                     onComplete={handleComplete}
                     onBack={handleReset}
-                    apiBaseUrl={BACKEND_URL}
+                    apiBaseUrl={API_BASE}
                     apiHeaders={apiHeaders}
                   />
                 )}
@@ -89,14 +84,15 @@ const App = () => {
                 )}
 
                 {view === 'admin' && (
-                  <AdminDashboard apiBaseUrl={BACKEND_URL} apiHeaders={apiHeaders} />
+                  <AdminDashboard apiBaseUrl={API_BASE} apiHeaders={apiHeaders} />
                 )}
 
                 {view === 'history' && (
                   <StudentDashboard
-                    apiBaseUrl={BACKEND_URL}
+                    apiBaseUrl={API_BASE}
                     apiHeaders={apiHeaders}
                     onDetailView={handleComplete}
+                    onStart={handleStart}
                   />
                 )}
               </div>
@@ -104,7 +100,7 @@ const App = () => {
           </main>
         </>
       ) : (
-        <Auth onLogin={handleLogin} apiBaseUrl={BACKEND_URL} />
+        <Auth onLogin={handleLogin} apiBaseUrl={API_BASE} />
       )}
 
       <footer className="footer" style={{
@@ -116,7 +112,7 @@ const App = () => {
         textTransform: 'uppercase',
         opacity: 0.5
       }}>
-        © 2026 AI Career Pilot • Autonomous Career Coach • Global Neural Engine
+        © 2026 CareerPilot
       </footer>
     </div>
   );
