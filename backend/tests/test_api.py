@@ -9,6 +9,7 @@ import auth
 import config
 import database
 import database_sqlite
+import privacy
 from assessment import QUIZ
 from main import app
 from students import TUNING, student
@@ -34,6 +35,8 @@ def headers(username, **extra):
 def accounts():
     for name in ("asha", "ravi"):
         assert signup(name).status_code == 200
+        reply = client.post("/account/notice", json={"version": privacy.NOTICE_VERSION, "age_group": "adult"}, headers=headers(name))
+        assert reply.json()["status"] == "ok"
     assert signup("boss", role="counselor", secret_key=config.ADMIN_SECRET_KEY).status_code == 200
 
 
@@ -149,13 +152,27 @@ def test_a_failed_save_is_reported_without_details(monkeypatch):
     def broken(*args, **kwargs):
         raise RuntimeError("disk full at C:/private/path")
     monkeypatch.setattr(database, "save_recommendation", broken)
-    reply = client.post("/recommend", json=ANSWERS, headers={**headers("asha"), "Origin": "http://localhost:5173"})
+    reply = client.post("/recommend", json=ANSWERS, headers={**headers("asha"), "Origin": "http://localhost:5180"})
     assert reply.status_code == 500 and "private" not in reply.text
-    assert reply.headers["access-control-allow-origin"] == "http://localhost:5173"
+    assert reply.headers["access-control-allow-origin"] == "http://localhost:5180"
+
+
+def test_bad_input_is_refused_without_a_crash_or_an_echo():
+    head = headers("asha")
+    raw = {**head, "Content-Type": "application/json"}
+    assert client.post("/recommend", content=b'{"marks": NaN}', headers=raw).status_code == 422
+    assert client.post("/recommend?assessment_id=999999999999999999999999", json=ANSWERS, headers=head).status_code == 422
+    assert client.post("/chat", content=b"x" * 200_000, headers=raw).status_code == 413
+    reply = client.post("/auth/signup", json={"username": "someone", "password": ["sent-password1"]})
+    assert reply.status_code == 422 and "sent-password1" not in reply.text
+
+
+def test_large_replies_are_compressed():
+    assert client.get("/questions").headers["content-encoding"] == "gzip"
 
 
 def test_other_websites_are_not_allowed():
-    assert "access-control-allow-origin" not in client.get("/", headers={"Origin": "https://evil.example"}).headers
+    assert "access-control-allow-origin" not in client.get("/health", headers={"Origin": "https://evil.example"}).headers
 
 
 def test_password_is_stored_hashed():

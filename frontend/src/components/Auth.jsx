@@ -3,7 +3,7 @@ import { Shield, User, Lock, ArrowRight, Sparkles, Compass } from 'lucide-react'
 import Toast from './Toast';
 import { errorText } from '../api';
 
-const Auth = ({ onLogin, apiBaseUrl }) => {
+const Auth = ({ onLogin, apiBaseUrl, onPrivacy }) => {
     const [isLogin, setIsLogin] = useState(true);
     const [formData, setFormData] = useState({
         username: '',
@@ -56,7 +56,7 @@ const Auth = ({ onLogin, apiBaseUrl }) => {
             if (isLogin) {
                 onLogin(data.access_token, data.role);
             } else {
-                setToast({ message: "Account created! Please log in.", type: 'success' });
+                setToast({ message: 'Account created! Now sign in.', type: 'success' });
                 setIsLogin(true);
             }
         } catch (err) {
@@ -118,6 +118,9 @@ const Auth = ({ onLogin, apiBaseUrl }) => {
                                 value={formData.username}
                                 onChange={(e) => setFormData({ ...formData, username: e.target.value })}
                                 placeholder="Username"
+                                aria-label="Username"
+                                autoComplete="username"
+                                maxLength={50}
                             />
                             <div className="input-icon">
                                 <User size={18} />
@@ -133,6 +136,9 @@ const Auth = ({ onLogin, apiBaseUrl }) => {
                                 onChange={(e) => setFormData({ ...formData, password: e.target.value })}
                                 placeholder={isLogin ? 'Password' : 'Password (8+ characters, letters and numbers)'}
                                 minLength={isLogin ? undefined : 8}
+                                maxLength={128}
+                                aria-label="Password"
+                                autoComplete={isLogin ? 'current-password' : 'new-password'}
                             />
                             <div className="input-icon">
                                 <Lock size={18} />
@@ -183,6 +189,8 @@ const Auth = ({ onLogin, apiBaseUrl }) => {
                             )}
                         </button>
                     </form>
+                    {isLogin && <p className="g-hint" style={{ marginTop: '1rem' }}>Forgot your password? Ask your teacher or admin to reset it.</p>}
+                    <button type="button" className="g-link" style={{ paddingLeft: 0 }} onClick={onPrivacy}>Privacy notice</button>
                 </div>
             </div>
 

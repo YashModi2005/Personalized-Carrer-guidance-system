@@ -36,7 +36,7 @@ EXAMS = {
     "ACET": "https://www.actuariesindia.org", "NCHM JEE": "https://exams.nta.nic.in/nchm-jee/", "IISER IAT": "https://iiseradmission.in",
     "CAT": "https://iimcat.ac.in", "CTET": "https://ctet.nic.in", "UGC NET": "https://ugcnet.nta.nic.in",
     "IMU CET": "https://www.imu.edu.in", "DGCA licence exams": "https://www.dgca.gov.in", "FTII entrance": "https://ftii.ac.in",
-    "NSD entrance": "https://nsd.gov.in", "AAI ATC exam": "https://www.aai.aero", "your state's nursing entrance": None,
+    "NSD entrance": "https://nsd.gov.in", "AAI ATC exam": "https://aai.aero.in", "your state's nursing entrance": None,
     "your state's police exam": None, "your state's agriculture entrance": None, "your state's paramedical admission": None, "ITI admission": "https://dgt.gov.in",
 }
 # Lowest Class 12 marks for the general category; reserved categories usually need less.

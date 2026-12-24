@@ -1,6 +1,8 @@
 """Default storage: one SQLite file, no server or password needed."""
+import secrets
 import sqlite3
 from contextlib import contextmanager
+from pathlib import Path
 
 import config
 
@@ -41,11 +43,24 @@ CREATE INDEX IF NOT EXISTS idx_chats_user ON chats(user_id);
 """
 
 
+# Added after the first release, so older databases get them at the next start
+NEW_USER_COLUMNS = {
+    "token_version": "INTEGER NOT NULL DEFAULT 0",
+    "must_change_password": "INTEGER NOT NULL DEFAULT 0",
+    "age_group": "TEXT",
+    "notice_version": "TEXT",
+    "notice_at": "TEXT",
+    "parent_consent_at": "TEXT",
+    "parent_consent_by": "TEXT",
+}
+
+
 @contextmanager
 def connect():
-    conn = sqlite3.connect(config.SQLITE_PATH)
+    conn = sqlite3.connect(config.SQLITE_PATH, timeout=15)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
+    conn.execute("PRAGMA secure_delete = ON")  # overwrite deleted data in the file
     try:
         with conn:  # commits, or rolls back if something fails
             yield conn
@@ -64,11 +79,16 @@ def _one(query, params=()):
 
 
 def init_db():
+    Path(config.SQLITE_PATH).parent.mkdir(parents=True, exist_ok=True)
     with connect() as conn:
         conn.executescript(SCHEMA)
         # Databases made before the interest quiz do not have this column yet
         if "profile_json" not in {row["name"] for row in conn.execute("PRAGMA table_info(recommendations)")}:
             conn.execute("ALTER TABLE recommendations ADD COLUMN profile_json TEXT")
+        existing = {row["name"] for row in conn.execute("PRAGMA table_info(users)")}
+        for column, kind in NEW_USER_COLUMNS.items():
+            if column not in existing:
+                conn.execute(f"ALTER TABLE users ADD COLUMN {column} {kind}")
 
 
 def create_user(username, hashed_password, role):
@@ -83,9 +103,70 @@ def create_user(username, hashed_password, role):
         return False  # username already taken
 
 
-def set_password(username, hashed_password):
+def set_password(username, hashed_password, must_change=False):
+    """Also ends every login made with the old password."""
     with connect() as conn:
-        conn.execute("UPDATE users SET hashed_password = ? WHERE username = ?", (hashed_password, username))
+        conn.execute("UPDATE users SET hashed_password = ?, must_change_password = ?, token_version = ? WHERE username = ?",
+                     (hashed_password, int(must_change), secrets.randbelow(2**31), username))
+
+
+def get_user(user_id):
+    return _one("SELECT * FROM users WHERE id = ?", (user_id,))
+
+
+def get_students():
+    return _all(
+        """SELECT u.*, (SELECT COUNT(*) FROM recommendations r WHERE r.user_id = u.id) AS assessments,
+                  (SELECT r.name FROM recommendations r WHERE r.user_id = u.id ORDER BY r.id DESC LIMIT 1) AS name
+           FROM users u WHERE u.role = 'student' ORDER BY u.id DESC"""
+    )
+
+
+def accept_notice(user_id, version, age_group):
+    """A parent's consent was for the text they saw, so a new version needs a new one."""
+    with connect() as conn:
+        conn.execute(
+            """UPDATE users SET notice_version = ?, notice_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), age_group = ?,
+               parent_consent_at = NULL, parent_consent_by = NULL WHERE id = ?""", (version, age_group, user_id))
+
+
+def set_parent_consent(user_id, recorded_by):
+    """recorded_by is the admin's username, or None to take the consent back."""
+    with connect() as conn:
+        conn.execute(
+            """UPDATE users SET parent_consent_by = ?,
+               parent_consent_at = CASE WHEN ? IS NULL THEN NULL ELSE strftime('%Y-%m-%dT%H:%M:%SZ', 'now') END WHERE id = ?""",
+            (recorded_by, recorded_by, user_id))
+
+
+def _deleted_list():
+    return Path(config.SQLITE_PATH).with_name("deleted-accounts.txt")
+
+
+def _erase(conn, user_id):
+    for table, column in (("chats", "user_id"), ("recommendations", "user_id"), ("users", "id")):
+        conn.execute(f"DELETE FROM {table} WHERE {column} = ?", (user_id,))
+
+
+def delete_user(user_id):
+    """Removes the account and everything in it. The number is noted, so that restoring a backup does not bring it back."""
+    with _deleted_list().open("a", encoding="utf-8") as f:
+        f.write(f"{user_id}\n")
+    with connect() as conn:
+        _erase(conn, user_id)
+
+
+def after_restore(token_version):
+    """Deletes accounts again that were deleted after the backup, and ends all logins."""
+    deleted = [int(line) for line in _deleted_list().read_text(encoding="utf-8").split()] if _deleted_list().exists() else []
+    with connect() as conn:
+        for user_id in deleted:
+            _erase(conn, user_id)
+        conn.execute("UPDATE users SET token_version = ?", (token_version,))
+        if deleted:  # never give a deleted account's number to someone new
+            last = conn.execute("SELECT seq FROM sqlite_sequence WHERE name = 'users'").fetchone()
+            conn.execute("DELETE FROM sqlite_sequence WHERE name = 'users'")
+            conn.execute("INSERT INTO sqlite_sequence (name, seq) VALUES ('users', ?)", (max(deleted + ([last["seq"]] if last else [])),))
 
 
 def get_user_by_username(username):

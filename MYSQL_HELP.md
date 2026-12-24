@@ -17,3 +17,5 @@ The app uses SQLite by default and needs no database setup. Follow these steps o
 4. Start the backend. It creates the database and tables by itself.
 
 Accounts and history are not copied between SQLite and MySQL.
+
+MySQL has not been tested on a real server, and the daily backups work only with SQLite. For real students, use SQLite.
