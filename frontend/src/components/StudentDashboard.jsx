@@ -128,7 +128,7 @@ const StudentDashboard = ({ apiBaseUrl, apiHeaders, onDetailView, onStart }) => 
                                         key={reg.id} 
                                         reg={reg} 
                                         idx={history.length - idx}
-                                        onView={() => onDetailView(reg, JSON.parse(reg.full_json))}
+                                        onView={() => onDetailView(reg.profile_json && JSON.parse(reg.profile_json), { ...JSON.parse(reg.full_json), id: reg.id })}
                                     />
                                 ))
                             )}

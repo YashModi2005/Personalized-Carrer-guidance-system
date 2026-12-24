@@ -51,6 +51,7 @@ def init_db():
             match_score FLOAT,
             match_level VARCHAR(20),
             full_json LONGTEXT,
+            profile_json TEXT,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
     ''')
@@ -115,11 +116,12 @@ def init_db():
     except mysql.connector.Error:
         pass
 
-    # Databases made by the first version of the app do not have match_level yet
-    try:
-        cursor.execute("ALTER TABLE recommendations ADD COLUMN match_level VARCHAR(20)")
-    except mysql.connector.Error:
-        pass  # Already exists
+    # Databases made by earlier versions of the app do not have these columns yet
+    for column in ("match_level VARCHAR(20)", "profile_json TEXT"):
+        try:
+            cursor.execute(f"ALTER TABLE recommendations ADD COLUMN {column}")
+        except mysql.connector.Error:
+            pass  # Already exists
 
     # 2. ANALYTICAL VIEW: Student Progress Summary
     cursor.execute("DROP VIEW IF EXISTS student_progress_view")
@@ -158,7 +160,7 @@ def init_db():
         FOR EACH ROW
         BEGIN
             INSERT INTO chats (user_id, session_id, message, response)
-            VALUES (NEW.id, 'SYSTEM_INIT', 'User Registered', 'Welcome to CareerPilot! I am your AI coach. How can I help you today?');
+            VALUES (NEW.id, 'SYSTEM_INIT', 'User Registered', 'Welcome to CareerPilot! Take the assessment to see careers that suit you.');
         END
     ''')
     
@@ -166,28 +168,34 @@ def init_db():
     conn.close()
     print(f"MySQL Database '{DB_CONFIG['database']}' initialized.")
 
-def save_recommendation(data, prediction, score, level, user_id=None, full_json=None):
+def save_recommendation(user_id, name, marks, career, score, level, full_json, profile_json):
+    """Returns the id of the new row."""
     conn = get_connection()
     cursor = conn.cursor()
     cursor.execute('''
-        INSERT INTO recommendations 
-        (user_id, name, academic_percentage, interests, tech_skills, soft_skills, extracurriculars, predicted_career, match_score, match_level, full_json)
-        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-    ''', (
-        user_id,
-        data.name,
-        data.academic_percentage,
-        data.interests,
-        ",".join(data.tech_skills) if isinstance(data.tech_skills, list) else data.tech_skills,
-        ",".join(data.soft_skills) if isinstance(data.soft_skills, list) else data.soft_skills,
-        data.extracurriculars,
-        prediction,
-        score,
-        level,
-        full_json
-    ))
+        INSERT INTO recommendations
+        (user_id, name, academic_percentage, predicted_career, match_score, match_level, full_json, profile_json)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+    ''', (user_id, name, marks, career, score, level, full_json, profile_json))
     conn.commit()
+    row_id = cursor.lastrowid
     conn.close()
+    return row_id
+
+def update_recommendation(row_id, user_id, career, score, level, full_json, profile_json):
+    """Replaces one of the student's own results. False if it does not exist."""
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.execute('SELECT id FROM recommendations WHERE id = %s AND user_id = %s', (row_id, user_id))
+    found = cursor.fetchone() is not None
+    if found:
+        cursor.execute('''
+            UPDATE recommendations SET predicted_career = %s, match_score = %s, match_level = %s, full_json = %s, profile_json = %s
+            WHERE id = %s AND user_id = %s
+        ''', (career, score, level, full_json, profile_json, row_id, user_id))
+        conn.commit()
+    conn.close()
+    return found
 
 def get_user_recommendations(user_id):
     conn = get_connection()

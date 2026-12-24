@@ -1,455 +1,197 @@
-import React, { useState } from 'react';
-import {
-    User, Brain, Wrench, Lightbulb, Sparkles, GraduationCap,
-    Heart, ChevronLeft, ChevronRight, AlertCircle
-} from 'lucide-react';
-import Toast from './Toast';
+import React, { useEffect, useRef, useState } from 'react';
+import { AlertCircle, ChevronLeft, ChevronRight, Sparkles } from 'lucide-react';
 import { errorText } from '../api';
 
-/* ── Step definitions ───────────────────────────────────── */
-const STEPS = [
-    { id: 1, label: 'Identity', icon: User, desc: 'Tell us about yourself' },
-    { id: 2, label: 'Skills', icon: Wrench, desc: 'Your strengths & expertise' },
-    { id: 3, label: 'Extras', icon: Lightbulb, desc: 'Interests & activities' },
-];
+const DRAFT = 'cp_draft';
+const PER_PAGE = 8;
+const FEELINGS = ['Hate it', 'Not for me', 'It is okay', 'Like it', 'Love it'];
+const RATINGS = ['Weak', 'Below average', 'Average', 'Good', 'Very good'];
+const EMPTY = { name: '', stage: '', stream: null, field: null, marks: '', quiz: {}, strengths: {}, values: [], study: '10', budget: 'unsure', likes: '' };
 
-/* ── Step progress bar ──────────────────────────────────── */
-const StepBar = ({ current }) => (
-    <div style={{ marginBottom: '2.5rem' }}>
-        {/* Step dots + connector */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 0, marginBottom: '0.75rem' }}>
-            {STEPS.map((step, idx) => {
-                const done = current > step.id;
-                const active = current === step.id;
-                const Icon = step.icon;
-                return (
-                    <React.Fragment key={step.id}>
-                        {/* Dot */}
-                        <div style={{
-                            display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.35rem',
-                            position: 'relative', zIndex: 1
-                        }}>
-                            <div style={{
-                                width: 44, height: 44, borderRadius: '50%',
-                                background: done ? '#0d9488' : active ? '#1e3a5f' : 'rgba(30,58,95,0.08)',
-                                border: active ? '2.5px solid #2563eb' : done ? '2.5px solid #0d9488' : '2px solid rgba(30,58,95,0.18)',
-                                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                                transition: 'all 0.35s cubic-bezier(0.4,0,0.2,1)',
-                                boxShadow: active ? '0 0 0 4px rgba(37,99,235,0.15)' : done ? '0 0 0 3px rgba(13,148,136,0.12)' : 'none'
-                            }}>
-                                {done
-                                    ? <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M3 8l4 4 6-7" stroke="white" strokeWidth="2" strokeLinecap="round" /></svg>
-                                    : <Icon size={18} color={active ? 'white' : '#94a3b8'} />
-                                }
-                            </div>
-                            <span style={{
-                                fontSize: '0.68rem', fontWeight: active || done ? 700 : 500,
-                                color: active ? '#1e3a5f' : done ? '#0d9488' : '#94a3b8',
-                                letterSpacing: '0.05em', textTransform: 'uppercase',
-                                transition: 'color 0.3s'
-                            }}>{step.label}</span>
-                        </div>
-                        {/* Connector line */}
-                        {idx < STEPS.length - 1 && (
-                            <div style={{
-                                flex: 1, height: '2px', margin: '0 0.5rem',
-                                marginBottom: '1.25rem',
-                                background: current > step.id
-                                    ? 'linear-gradient(90deg, #0d9488, #2563eb)'
-                                    : 'rgba(30,58,95,0.12)',
-                                transition: 'background 0.5s ease',
-                                borderRadius: '2px'
-                            }} />
-                        )}
-                    </React.Fragment>
-                );
-            })}
+const loadDraft = () => {
+    try {
+        return { page: 0, form: EMPTY, ...JSON.parse(sessionStorage.getItem(DRAFT)) };
+    } catch {
+        return { page: 0, form: EMPTY };
+    }
+};
+
+/* One question with a row of answers. Real radio buttons, so the keyboard works too. */
+const Scale = ({ name, text, labels, value, onChange }) => (
+    <fieldset className="g-scale">
+        <legend>{text}</legend>
+        <div className="g-scale-row">
+            {labels.map((label, i) => (
+                <label key={label} className={value === i + 1 ? 'is-on' : ''}>
+                    <input type="radio" name={name} checked={value === i + 1} onChange={() => onChange(i + 1)} />
+                    <span>{label}</span>
+                </label>
+            ))}
         </div>
-
-        {/* Step counter text */}
-        <p style={{ textAlign: 'center', fontSize: '0.8rem', color: '#94a3b8', fontWeight: 500 }}>
-            Step <strong style={{ color: '#1e3a5f' }}>{current}</strong> of {STEPS.length} — {STEPS[current - 1].desc}
-        </p>
-    </div>
+    </fieldset>
 );
 
-/* ── Field label with icon ──────────────────────────────── */
-const FieldLabel = ({ icon: Icon, children, accent = '#1e3a5f' }) => (
-    <label style={{
-        display: 'flex', alignItems: 'center', gap: '0.5rem',
-        fontSize: '0.75rem', fontWeight: 800,
-        color: accent,
-        textTransform: 'uppercase', letterSpacing: '0.15em',
-        marginBottom: '0.75rem'
-    }}>
-        <span style={{
-            width: 20, height: 20, borderRadius: '5px',
-            background: `${accent}14`, display: 'flex',
-            alignItems: 'center', justifyContent: 'center', flexShrink: 0
-        }}>
-            <Icon size={12} color={accent} />
-        </span>
-        {children}
-    </label>
+const Choices = ({ name, legend, hint, options, value, onChange }) => (
+    <fieldset className="g-choices">
+        <legend>{legend}</legend>
+        {hint && <p className="g-hint">{hint}</p>}
+        <div>
+            {Object.entries(options).map(([key, label]) => (
+                <label key={key} className={value === key ? 'is-on' : ''}>
+                    <input type="radio" name={name} checked={value === key} onChange={() => onChange(key)} />
+                    <span>{label}</span>
+                </label>
+            ))}
+        </div>
+    </fieldset>
 );
 
-/* ════════════════════════════════════════════════════════════
-   MAIN COMPONENT
-═══════════════════════════════════════════════════════════ */
-const Assessment = ({ onComplete, onBack, apiBaseUrl, apiHeaders }) => {
-    const [step, setStep] = useState(1);
-    const [isSubmitting, setIsSubmitting] = useState(false);
-    const [toast, setToast] = useState(null);
-    const [validationError, setValidationError] = useState(null);
-    const [formData, setFormData] = useState({
-        name: '',
-        academic_percentage: 85,
-        interests: '',
-        tech_skills: '',
-        soft_skills: '',
-        extracurriculars: ''
-    });
+const Assessment = ({ questions: q, onComplete, onBack, apiBaseUrl, apiHeaders }) => {
+    const [{ page, form }, setState] = useState(loadDraft);
+    const [error, setError] = useState('');
+    const [sending, setSending] = useState(false);
+    const topRef = useRef(null);
+    const firstRender = useRef(true);
 
-    const updateField = (field, value) =>
-        setFormData(prev => ({ ...prev, [field]: value }));
+    useEffect(() => sessionStorage.setItem(DRAFT, JSON.stringify({ page, form })), [page, form]);
+    useEffect(() => {
+        if (firstRender.current) firstRender.current = false;
+        else topRef.current?.scrollIntoView({ block: 'start' });
+    }, [page]);
 
-    /* Validation per step */
-    const isValidContent = (text) => {
-        const clean = text.trim();
-        // Short answers such as "C++" or "AI" are fine. The server decides if anything matches.
-        return clean.length >= 2 && /[a-zA-Z]/.test(clean) && !/(.)\1{4,}/.test(clean);
+    const set = (changes) => { setError(''); setState(s => ({ ...s, form: { ...s.form, ...changes } })); };
+    const rate = (group, key, n) => { setError(''); setState(s => ({ ...s, form: { ...s.form, [group]: { ...s.form[group], [key]: n } } })); };
+
+    const quizPages = Math.ceil(q.quiz.length / PER_PAGE);
+    const pages = 1 + quizPages + 2;
+    const quizItems = page >= 1 && page <= quizPages ? q.quiz.slice((page - 1) * PER_PAGE, page * PER_PAGE) : null;
+    const needsStream = form.stage === 'senior' || form.stage === 'passed12';
+
+    const problem = () => {
+        if (page === 0) {
+            if (!form.name.trim()) return 'Please enter your name.';
+            if (!form.stage) return 'Please choose your class.';
+            if (needsStream && !form.stream) return 'Please choose your Class 11-12 subjects.';
+            if (form.stage === 'college' && !form.field) return 'Please choose what you study or studied.';
+            if (form.marks !== '' && !(form.marks >= 0 && form.marks <= 100)) return 'Marks must be between 0 and 100.';
+        }
+        if (quizItems) {
+            const left = quizItems.filter(i => !form.quiz[i.id]).length;
+            if (left) return `Please answer ${left === 1 ? 'one more activity' : `${left} more activities`}.`;
+        }
+        if (page === quizPages + 1) {
+            const left = Object.keys(q.strengths).filter(k => !form.strengths[k]).length;
+            if (left) return `Please rate ${left} more.`;
+        }
+        return '';
     };
 
-    const canNext = () => {
-        if (step === 1) {
-            return formData.name.trim().length > 0 && isValidContent(formData.interests);
-        }
-        if (step === 2) {
-            return isValidContent(formData.tech_skills) && isValidContent(formData.soft_skills);
-        }
-        return true;
-    };
+    const go = (to) => { setError(''); setState(s => ({ ...s, page: to })); };
 
-    const handleNext = () => {
-        setValidationError(null);
-        if (step === 1 && !isValidContent(formData.interests)) {
-            setValidationError("Please describe your interests using real words.");
-            return;
-        }
-        if (step === 2 && (!isValidContent(formData.tech_skills) || !isValidContent(formData.soft_skills))) {
-            setValidationError("Please describe your skills using real words.");
-            return;
-        }
+    const next = async (e) => {
+        e.preventDefault();
+        const found = problem();
+        if (found) return setError(found);
+        if (page < pages - 1) return go(page + 1);
 
-        if (step < 3 && canNext()) setStep(s => s + 1);
-    };
-    const handlePrev = () => { if (step > 1) setStep(s => s - 1); };
-
-    const handleSubmit = async (e) => {
-        if (e) e.preventDefault();
-        if (!canNext()) return;
-
-        setIsSubmitting(true);
+        setSending(true);
+        const profile = {
+            ...form, marks: form.marks === '' ? null : Number(form.marks), exclude: [],
+            stream: needsStream ? form.stream : null, field: form.stage === 'college' ? form.field : null,
+        };
         try {
             const response = await fetch(`${apiBaseUrl}/recommend`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', ...apiHeaders },
-                body: JSON.stringify(formData),
+                method: 'POST', headers: { 'Content-Type': 'application/json', ...apiHeaders }, body: JSON.stringify(profile),
             });
             const data = await response.json();
-            if (!response.ok) throw new Error(errorText(data, 'Please check your answers and try again.'));
-
-            if (data.is_valid === false) {
-                setValidationError(data.validation_message || "Invalid input detected. Please refine your skills.");
-                setIsSubmitting(false);
-                return;
-            }
-            
-            onComplete(formData, data);
+            if (!response.ok) throw new Error(response.status === 401 ? 'Your login has expired. Log out and log in again. Your answers are kept.' : errorText(data, 'Please check your answers and try again.'));
+            if (!data.is_valid) throw new Error(data.message);
+            sessionStorage.removeItem(DRAFT);
+            onComplete(profile, data);
         } catch (err) {
-            console.error(err);
-            setToast({ message: err instanceof TypeError ? 'Cannot reach the server. Is the backend running?' : err.message, type: 'error' });
-            setIsSubmitting(false);
+            setError(err instanceof TypeError ? 'Cannot reach the server. Is the backend running?' : err.message);
+            setSending(false);
         }
     };
 
-    /* ── Loading screen ───────────────────────────────────── */
-    if (isSubmitting) {
-        return (
-            <div style={{ textAlign: 'center', padding: '4rem 0' }}>
-                <div style={{ position: 'relative', display: 'inline-block', marginBottom: '3rem' }}>
-                    <div className="progress-ring" style={{ width: '120px', height: '120px', borderWidth: '2px' }}></div>
-                    <div style={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)' }}>
-                        <Brain size={48} className="text-primary" />
-                    </div>
-                </div>
-                <h2 className="gradient-text" style={{ fontSize: '2.5rem', marginBottom: '1rem' }}>Finding your matches</h2>
-                <p style={{ color: 'var(--text-muted)', fontSize: '1.2rem', letterSpacing: '0.05em' }}>This only takes a moment.</p>
-            </div>
-        );
-    }
+    const titles = ['About you', ...Array(quizPages).fill('What you enjoy'), 'What you are good at', 'What matters to you'];
 
-    /* ── Form ─────────────────────────────────────────────── */
     return (
-        <div className="assessment-wrapper">
-            {/* Inline slider CSS */}
-            <style>{`
-                .navy-slider {
-                    -webkit-appearance: none;
-                    appearance: none;
-                    width: 100%;
-                    height: 6px;
-                    border-radius: 3px;
-                    background: linear-gradient(
-                        to right,
-                        #1e3a5f 0%,
-                        #2563eb calc(${((formData.academic_percentage - 50) / 50) * 100}%),
-                        rgba(30,58,95,0.15) calc(${((formData.academic_percentage - 50) / 50) * 100}%)
-                    );
-                    outline: none;
-                    cursor: pointer;
-                    margin: 0.75rem 0;
-                }
-                .navy-slider::-webkit-slider-thumb {
-                    -webkit-appearance: none;
-                    appearance: none;
-                    width: 20px; height: 20px;
-                    border-radius: 50%;
-                    background: #1e3a5f;
-                    border: 3px solid white;
-                    box-shadow: 0 2px 8px rgba(30,58,95,0.4);
-                    cursor: pointer;
-                    transition: transform 0.15s, box-shadow 0.15s;
-                }
-                .navy-slider::-webkit-slider-thumb:hover {
-                    transform: scale(1.2);
-                    box-shadow: 0 4px 16px rgba(30,58,95,0.5);
-                }
-                .navy-slider::-moz-range-thumb {
-                    width: 20px; height: 20px;
-                    border-radius: 50%;
-                    background: #1e3a5f;
-                    border: 3px solid white;
-                    box-shadow: 0 2px 8px rgba(30,58,95,0.4);
-                    cursor: pointer;
-                }
-                .step-fade-in {
-                    animation: stepIn 0.35s cubic-bezier(0.4,0,0.2,1) both;
-                }
-                @keyframes stepIn {
-                    from { opacity: 0; transform: translateX(20px); }
-                    to   { opacity: 1; transform: translateX(0);     }
-                }
-                .btn-press:active { transform: scale(0.97) !important; }
-            `}</style>
-
-            {/* Header */}
-            <div style={{ marginBottom: '2rem', textAlign: 'center' }}>
-                <h2 className="gradient-text" style={{ fontSize: '2.5rem', marginBottom: '0.5rem' }}>Career Assessment</h2>
-                <p style={{ color: 'var(--text-muted)', fontSize: '1.05rem' }}>Three short steps. The more specific you are, the better the matches.</p>
+        <form className="g-form" onSubmit={next} ref={topRef} noValidate>
+            <div className="g-progress" role="progressbar" aria-label="Progress" aria-valuemin={1} aria-valuemax={pages} aria-valuenow={page + 1}>
+                <span style={{ width: `${((page + 1) / pages) * 100}%` }} />
             </div>
+            <p className="g-hint">Page {page + 1} of {pages}</p>
+            <h1>{titles[page]}</h1>
 
-            {/* Step progress bar */}
-            <StepBar current={step} />
-
-            {/* Validation Error Banner */}
-            {validationError && (
-                <div style={{
-                    background: 'rgba(239, 68, 68, 0.08)',
-                    border: '1px solid rgba(239, 68, 68, 0.25)',
-                    borderRadius: '12px',
-                    padding: '1rem 1.5rem',
-                    marginBottom: '1.5rem',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '0.75rem',
-                    animation: 'fadeUp 0.3s both'
-                }}>
-                    <AlertCircle size={20} style={{ color: '#ef4444', flexShrink: 0 }} />
-                    <div style={{ flex: 1 }}>
-                        <h4 style={{ margin: 0, fontSize: '0.9rem', fontWeight: 800, color: '#b91c1c' }}>Please check your answers</h4>
-                        <p style={{ margin: '0.1rem 0 0', fontSize: '0.8rem', color: '#dc2626', fontWeight: 500 }}>
-                            {validationError}
-                        </p>
-                    </div>
-                    <button 
-                        onClick={() => setValidationError(null)}
-                        style={{ background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer', fontWeight: 800, fontSize: '0.75rem' }}
-                    >
-                        DISMISS
-                    </button>
-                </div>
+            {page === 0 && (
+                <>
+                    <p className="g-lead">About five minutes. There are no right or wrong answers.</p>
+                    <label className="g-field">
+                        <span>Your name</span>
+                        <input className="g-input" value={form.name} maxLength={100} autoComplete="given-name" onChange={e => set({ name: e.target.value })} />
+                    </label>
+                    <Choices name="stage" legend="Where are you now?" options={q.stages} value={form.stage} onChange={stage => set({ stage })} />
+                    {needsStream && <Choices name="stream" legend="Your Class 11-12 subjects" options={q.streams} value={form.stream} onChange={stream => set({ stream })} />}
+                    {form.stage === 'college' && <Choices name="field" legend="What do you study, or what did you study?" options={q.fields} value={form.field} onChange={field => set({ field })} />}
+                    {form.stage && (
+                        <label className="g-field">
+                            <span>Your latest overall marks in % (optional)</span>
+                            <input className="g-input g-short" type="number" min="0" max="100" step="0.1" inputMode="decimal" value={form.marks} onChange={e => set({ marks: e.target.value })} />
+                        </label>
+                    )}
+                </>
             )}
 
-            <form onSubmit={handleSubmit}>
-                {/* ── STEP 1: Identity ──────────────────────────── */}
-                {step === 1 && (
-                    <div className="assessment-grid step-fade-in">
-                        <div className="input-group">
-                            <FieldLabel icon={User} accent="#1e3a5f">Your Name</FieldLabel>
-                            <input
-                                className="input-vibrance"
-                                placeholder="e.g. Alex Johnson"
-                                value={formData.name}
-                                onChange={(e) => updateField('name', e.target.value)}
-                                required
-                                autoFocus
-                            />
-                        </div>
-
-                        <div className="input-group">
-                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
-                                <FieldLabel icon={GraduationCap} accent="#2563eb">Academic Score</FieldLabel>
-                                <span style={{
-                                    background: '#1e3a5f', color: 'white',
-                                    fontWeight: 800, fontSize: '0.85rem',
-                                    padding: '0.2rem 0.7rem', borderRadius: '8px'
-                                }}>{formData.academic_percentage}%</span>
-                            </div>
-                            <input
-                                type="range"
-                                min="50" max="100"
-                                className="navy-slider"
-                                value={formData.academic_percentage}
-                                onChange={(e) => updateField('academic_percentage', parseInt(e.target.value))}
-                            />
-                            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.72rem', color: '#94a3b8', marginTop: '0.3rem' }}>
-                                <span>50% (Pass)</span><span>75% (Merit)</span><span>100% (Distinction)</span>
-                            </div>
-                            <p style={{ fontSize: '0.75rem', color: '#64748b', marginTop: '0.5rem' }}>Saved with your profile. It does not change your matches.</p>
-                        </div>
-
-                        <div className="input-group full-width">
-                            <FieldLabel icon={Heart} accent="#7c3aed">Primary Interests</FieldLabel>
-                            <input
-                                className="input-vibrance"
-                                placeholder="e.g. Artificial Intelligence, Music Production, Space Exploration"
-                                value={formData.interests}
-                                onChange={(e) => updateField('interests', e.target.value)}
-                                required
-                            />
-                        </div>
-                    </div>
-                )}
-
-                {/* ── STEP 2: Skills ────────────────────────────── */}
-                {step === 2 && (
-                    <div className="assessment-grid step-fade-in">
-                        <div className="input-group">
-                            <FieldLabel icon={Wrench} accent="#2563eb">Technical Skills</FieldLabel>
-                            <textarea
-                                className="input-vibrance"
-                                placeholder="e.g. Python, Adobe Suite, React, UI Design"
-                                value={formData.tech_skills}
-                                onChange={(e) => updateField('tech_skills', e.target.value)}
-                                required
-                            />
-                        </div>
-
-                        <div className="input-group">
-                            <FieldLabel icon={Brain} accent="#0d9488">Soft Skills</FieldLabel>
-                            <textarea
-                                className="input-vibrance"
-                                placeholder="e.g. Leadership, Strategic Thinking, Creative Problem Solving"
-                                value={formData.soft_skills}
-                                onChange={(e) => updateField('soft_skills', e.target.value)}
-                                required
-                            />
-                        </div>
-                    </div>
-                )}
-
-                {/* ── STEP 3: Extras ────────────────────────────── */}
-                {step === 3 && (
-                    <div className="assessment-grid step-fade-in">
-                        <div className="input-group full-width">
-                            <FieldLabel icon={Lightbulb} accent="#1e3a5f">Extracurricular Activities</FieldLabel>
-                            <input
-                                className="input-vibrance"
-                                placeholder="e.g. Hackathons, Competitive Sports, Open Source Contribution"
-                                value={formData.extracurriculars}
-                                onChange={(e) => updateField('extracurriculars', e.target.value)}
-                            />
-                        </div>
-
-                        {/* Summary preview */}
-                        <div className="input-group full-width" style={{
-                            background: 'rgba(37,99,235,0.04)',
-                            border: '1px solid rgba(37,99,235,0.14)',
-                            borderRadius: '16px', padding: '1.5rem'
-                        }}>
-                            <p style={{ fontSize: '0.75rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.15em', color: '#1e3a5f', marginBottom: '1rem' }}>
-                                📋 Your Profile Summary
-                            </p>
-                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem', fontSize: '0.88rem' }}>
-                                {[
-                                    { key: 'Name', val: formData.name || '—' },
-                                    { key: 'Score', val: `${formData.academic_percentage}%` },
-                                    { key: 'Interests', val: formData.interests || '—' },
-                                    { key: 'Tech', val: formData.tech_skills || '—' },
-                                ].map(({ key, val }) => (
-                                    <div key={key}>
-                                        <span style={{ color: '#94a3b8', fontWeight: 600 }}>{key}: </span>
-                                        <span style={{ color: '#1e293b', fontWeight: 500 }}
-                                            title={val}>{val.length > 35 ? val.slice(0, 35) + '…' : val}</span>
-                                    </div>
-                                ))}
-                            </div>
-                        </div>
-                    </div>
-                )}
-
-                {/* ── Navigation buttons ───────────────────────── */}
-                <div style={{
-                    marginTop: '2rem', display: 'flex', justifyContent: 'space-between', gap: '1rem',
-                    borderTop: '1px solid rgba(30,58,95,0.09)', paddingTop: '2rem'
-                }}>
-                    {/* Left: Back */}
-                    {step === 1 ? (
-                        <button type="button" onClick={onBack} className="btn-outline btn-press">
-                            <ChevronLeft size={18} />
-                            Back
-                        </button>
-                    ) : (
-                        <button type="button" onClick={handlePrev} className="btn-outline btn-press">
-                            <ChevronLeft size={18} />
-                            Previous
-                        </button>
-                    )}
-
-                    {/* Right: Next or Submit */}
-                    {step < 3 ? (
-                        <button
-                            type="button"
-                            onClick={handleNext}
-                            className="btn-vibrance btn-press"
-                            style={{ flex: 1, justifyContent: 'center', opacity: canNext() ? 1 : 0.5 }}
-                            disabled={!canNext()}
-                        >
-                            Next Step
-                            <ChevronRight size={18} />
-                        </button>
-                    ) : (
-                        <button
-                            type="submit"
-                            className="btn-vibrance btn-press"
-                            style={{ flex: 1, justifyContent: 'center' }}
-                        >
-                            <Sparkles size={18} />
-                            See My Matches
-                        </button>
-                    )}
-                </div>
-            </form>
-
-            {toast && (
-                <Toast
-                    message={toast.message}
-                    type={toast.type}
-                    onClose={() => setToast(null)}
-                />
+            {quizItems && (
+                <>
+                    <p className="g-lead">How would you feel about doing this? Don't think about marks, money or whether you can do it yet.</p>
+                    {quizItems.map(i => <Scale key={i.id} name={i.id} text={i.text} labels={FEELINGS} value={form.quiz[i.id]} onChange={n => rate('quiz', i.id, n)} />)}
+                </>
             )}
-        </div>
+
+            {page === quizPages + 1 && (
+                <>
+                    <p className="g-lead">Compare yourself with others in your class. Be honest, because your plan uses this.</p>
+                    {Object.entries(q.strengths).map(([k, text]) => <Scale key={k} name={k} text={text} labels={RATINGS} value={form.strengths[k]} onChange={n => rate('strengths', k, n)} />)}
+                </>
+            )}
+
+            {page === quizPages + 2 && (
+                <>
+                    <fieldset className="g-choices">
+                        <legend>What do you want most from your work?</legend>
+                        <p className="g-hint">Choose up to {q.max_values}.</p>
+                        <div>
+                            {Object.entries(q.values).map(([k, label]) => {
+                                const on = form.values.includes(k);
+                                return (
+                                    <label key={k} className={on ? 'is-on' : ''}>
+                                        <input type="checkbox" checked={on} disabled={!on && form.values.length >= q.max_values}
+                                            onChange={() => set({ values: on ? form.values.filter(v => v !== k) : [...form.values, k] })} />
+                                        <span>{label}</span>
+                                    </label>
+                                );
+                            })}
+                        </div>
+                    </fieldset>
+                    <Choices name="study" legend={form.stage === 'college' ? 'How much longer can you study or train?' : 'How long can you study after Class 12?'} options={q.study} value={form.study} onChange={study => set({ study })} />
+                    {form.stage !== 'college' && <Choices name="budget" legend="How much can your family spend on course fees in total?" options={q.budget} value={form.budget} onChange={budget => set({ budget })} />}
+                    <label className="g-field">
+                        <span>Anything else you like? Subjects, hobbies or skills (optional)</span>
+                        <input className="g-input" value={form.likes} maxLength={500} placeholder="For example: cricket, biology, making videos" onChange={e => set({ likes: e.target.value })} />
+                    </label>
+                </>
+            )}
+
+            {error && <p className="g-error" role="alert"><AlertCircle size={18} /> {error}</p>}
+            <div className="g-actions">
+                <button type="button" className="btn-outline" onClick={() => page === 0 ? onBack() : go(page - 1)}><ChevronLeft size={18} /> Back</button>
+                <button type="submit" className="btn-vibrance" disabled={sending}>
+                    {page < pages - 1 ? <>Next <ChevronRight size={18} /></> : <><Sparkles size={18} /> {sending ? 'Working it out...' : 'See my careers'}</>}
+                </button>
+            </div>
+        </form>
     );
 };
 

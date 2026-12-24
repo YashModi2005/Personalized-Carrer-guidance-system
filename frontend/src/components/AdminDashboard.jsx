@@ -2,8 +2,9 @@ import React, { useState, useEffect } from 'react';
 import { Users, Activity, TrendingUp, Search, Eye, X, ChevronRight, History } from 'lucide-react';
 import Toast from './Toast';
 import { errorText } from '../api';
+import { describeProfile } from '../describe';
 
-export default function AdminDashboard({ apiBaseUrl, apiHeaders }) {
+export default function AdminDashboard({ questions, apiBaseUrl, apiHeaders }) {
     const [activeTab, setActiveTab] = useState('students');
     const [registrations, setRegistrations] = useState([]);
     const [stats, setStats] = useState(null);
@@ -122,7 +123,7 @@ export default function AdminDashboard({ apiBaseUrl, apiHeaders }) {
                                         <tr key={reg.id} className="admin-table-row">
                                             <td>
                                                 <div style={{ fontWeight: 800, fontSize: '1.1rem' }}>{reg.name}</div>
-                                                <div style={{ fontSize: '0.75rem', color: 'var(--text-dim)', textTransform: 'uppercase' }}>{reg.academic_percentage}% academic score</div>
+                                                <div style={{ fontSize: '0.75rem', color: 'var(--text-dim)', textTransform: 'uppercase' }}>{reg.academic_percentage == null ? 'Marks not given' : `${reg.academic_percentage}% marks`}</div>
                                             </td>
                                             <td>
                                                 <span className="badge-neural" style={{ margin: 0, padding: '0.4rem 1rem' }}>{reg.predicted_career}</span>
@@ -272,6 +273,7 @@ export default function AdminDashboard({ apiBaseUrl, apiHeaders }) {
                 selectedDossier && (
                     <DossierModal
                         data={selectedDossier}
+                        questions={questions}
                         onClose={() => setSelectedDossier(null)}
                     />
                 )
@@ -292,7 +294,7 @@ const TabButton = ({ active, onClick, icon, label }) => (
     </button>
 );
 
-function DossierModal({ data, onClose }) {
+function DossierModal({ data, questions, onClose }) {
     if (!data) return null;
 
     return (
@@ -355,16 +357,16 @@ function DossierModal({ data, onClose }) {
                         <p style={{ fontSize: '1.4rem', fontWeight: 800, color: '#2563eb' }}>{data.match_level || 'Not rated'}</p>
                     </div>
                     <div className="vibrance-card" style={{ padding: '1.5rem', background: '#f8fafc' }}>
-                        <p style={{ fontSize: '0.7rem', color: '#64748b', textTransform: 'uppercase', marginBottom: '0.75rem', letterSpacing: '0.05em', fontWeight: 700 }}>Academic score</p>
-                        <p style={{ fontSize: '1.4rem', fontWeight: 800, color: '#1e3a5f' }}>{data.academic_percentage || '0'}%</p>
+                        <p style={{ fontSize: '0.7rem', color: '#64748b', textTransform: 'uppercase', marginBottom: '0.75rem', letterSpacing: '0.05em', fontWeight: 700 }}>Marks</p>
+                        <p style={{ fontSize: '1.4rem', fontWeight: 800, color: '#1e3a5f' }}>{data.academic_percentage == null ? 'Not given' : `${data.academic_percentage}%`}</p>
                     </div>
                 </div>
 
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '2.5rem' }}>
-                    <DossierSection title="Interests" content={data.interests} color="var(--primary-light)" />
-                    <DossierSection title="Technical skills" content={data.tech_skills} color="var(--secondary)" />
-                    <DossierSection title="Soft skills" content={data.soft_skills} color="var(--accent)" />
-                    <DossierSection title="Activities" content={data.extracurriculars} color="var(--aurora-1)" />
+                    {data.profile_json
+                        ? describeProfile(JSON.parse(data.profile_json), questions).map(([title, content]) => <DossierSection key={title} title={title} content={content} color="var(--primary-light)" />)
+                        : [['Interests', data.interests], ['Technical skills', data.tech_skills], ['Soft skills', data.soft_skills], ['Activities', data.extracurriculars]]
+                            .map(([title, content]) => <DossierSection key={title} title={title} content={content} color="var(--primary-light)" />)}
                 </div>
 
                 <div className="section-divider" style={{ margin: '4rem 0 2rem' }}></div>

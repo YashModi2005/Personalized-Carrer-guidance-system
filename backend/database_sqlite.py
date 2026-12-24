@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS recommendations (
     match_score REAL,
     match_level TEXT,
     full_json TEXT,
+    profile_json TEXT,
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
 );
 CREATE INDEX IF NOT EXISTS idx_recommendations_user ON recommendations(user_id);
@@ -65,6 +66,9 @@ def _one(query, params=()):
 def init_db():
     with connect() as conn:
         conn.executescript(SCHEMA)
+        # Databases made before the interest quiz do not have this column yet
+        if "profile_json" not in {row["name"] for row in conn.execute("PRAGMA table_info(recommendations)")}:
+            conn.execute("ALTER TABLE recommendations ADD COLUMN profile_json TEXT")
 
 
 def create_user(username, hashed_password, role):
@@ -88,16 +92,25 @@ def get_user_by_username(username):
     return _one("SELECT * FROM users WHERE username = ?", (username,))
 
 
-def save_recommendation(data, prediction, score, level, user_id=None, full_json=None):
+def save_recommendation(user_id, name, marks, career, score, level, full_json, profile_json):
+    """Returns the id of the new row."""
     with connect() as conn:
-        conn.execute(
+        return conn.execute(
             """INSERT INTO recommendations
-               (user_id, name, academic_percentage, interests, tech_skills, soft_skills,
-                extracurriculars, predicted_career, match_score, match_level, full_json)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-            (user_id, data.name, data.academic_percentage, data.interests, ",".join(data.tech_skills),
-             ",".join(data.soft_skills), data.extracurriculars, prediction, score, level, full_json),
-        )
+               (user_id, name, academic_percentage, predicted_career, match_score, match_level, full_json, profile_json)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+            (user_id, name, marks, career, score, level, full_json, profile_json),
+        ).lastrowid
+
+
+def update_recommendation(row_id, user_id, career, score, level, full_json, profile_json):
+    """Replaces one of the student's own results. False if it does not exist."""
+    with connect() as conn:
+        return conn.execute(
+            """UPDATE recommendations SET predicted_career = ?, match_score = ?, match_level = ?, full_json = ?, profile_json = ?
+               WHERE id = ? AND user_id = ?""",
+            (career, score, level, full_json, profile_json, row_id, user_id),
+        ).rowcount > 0
 
 
 def get_user_recommendations(user_id):

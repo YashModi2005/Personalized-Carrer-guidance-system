@@ -3,10 +3,10 @@ import { motion } from 'framer-motion';
 import { MoveRight, Sparkles, ListChecks, Search, Route, MessageSquare } from 'lucide-react';
 
 const STEPS = [
-  'You type your interests, skills and activities.',
-  'Your words are compared with 72 career descriptions.',
-  'Careers that share the most with your answers come first.',
-  'Each result shows which of your answers matched.'
+  'You say what you enjoy, what you are good at and what matters to you.',
+  'Your answers are compared with more than 80 careers.',
+  'Your class, subjects, marks, budget and time are checked against each route.',
+  'You get reasons, warnings and a plan for your best careers.'
 ];
 
 const Home = ({ onStart }) => {
@@ -36,7 +36,7 @@ const Home = ({ onStart }) => {
               <span className="text-gradient-nexus">Career</span>
             </h1>
             <p className="hero-desc-nexus">
-              Tell us what you enjoy and what you can do. We suggest careers that fit your answers, explain why, and show you what to learn next.
+              Find careers that suit you, and see how to reach them from the class you are in now. You don't need to know what you want yet.
             </p>
             <div className="hero-actions-nexus">
               <button onClick={onStart} className="btn-nexus-main">
@@ -82,10 +82,10 @@ const Home = ({ onStart }) => {
             <p>Suggestions to help you start. Talk to a teacher or counselor before you decide.</p>
           </div>
           <div className="nexus-grid">
-            <FeatureCard icon={<Search />} title="Career matches" desc="Up to six careers that fit your answers." color="indigo" />
-            <FeatureCard icon={<ListChecks />} title="Clear reasons" desc="See exactly which of your answers matched." color="cyan" />
-            <FeatureCard icon={<Route />} title="Skills and roadmap" desc="What you already have and what to learn next." color="purple" />
-            <FeatureCard icon={<MessageSquare />} title="Career coach" desc="Answers to common questions about your match." color="blue" />
+            <FeatureCard icon={<Search />} title="Career matches" desc="Six careers that fit your interests, strengths and goals." color="indigo" />
+            <FeatureCard icon={<ListChecks />} title="Clear reasons" desc="See why each career fits you, and what speaks against it." color="cyan" />
+            <FeatureCard icon={<Route />} title="A plan from your class" desc="Subjects, exams and first steps, from Class 8 to after college." color="purple" />
+            <FeatureCard icon={<MessageSquare />} title="Career coach" desc="Ask about exams, fees, your parents or a second option." color="blue" />
           </div>
         </div>
       </section>
@@ -94,7 +94,7 @@ const Home = ({ onStart }) => {
       <section className="nexus-footer-cta">
         <motion.div whileHover={{ scale: 1.01 }} className="cta-glass-card">
           <h2>Ready to start?</h2>
-          <p>The assessment has three short steps.</p>
+          <p>It takes about five minutes.</p>
           <button onClick={onStart} className="btn-nexus-main lg">
             <span>Start Assessment</span>
             <Sparkles size={20} />

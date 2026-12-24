@@ -12,3 +12,4 @@ The first-time setup is in [README.md](README.md#setup). After that:
 - **`python` not found:** reinstall Python and tick "Add Python to PATH".
 - **Forgot the demo passwords:** run `python create_demo_users.py` in `backend` again. It makes new ones.
 - **Admin secret key:** it is `ADMIN_SECRET_KEY` in `backend/.env`.
+- **"This result is from the old version":** results saved before the new assessment cannot show a plan. Take the assessment again.
