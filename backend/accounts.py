@@ -141,7 +141,7 @@ def delete_own_account(check: PasswordCheck, request: Request, user: dict = Depe
 
 # ---------------------------------------------------------------- admins looking after students
 def find_student(student_id: int) -> dict:
-    student = database.get_user(student_id)
+    student = database.get_user(student_id) if 0 < student_id < 2**31 else None
     if not student or student["role"] != "student":
         raise HTTPException(status_code=404, detail="Student not found")
     return student

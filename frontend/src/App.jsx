@@ -42,8 +42,8 @@ const App = () => {
   );
   useEffect(() => {
     if (token) loadAccount();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the login changes
-  }, [token]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- at login and on each new screen
+  }, [token, view]);
 
   const handleToken = (newToken) => {
     setToken(newToken);

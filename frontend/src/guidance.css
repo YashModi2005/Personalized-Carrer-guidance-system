@@ -113,6 +113,12 @@
   .admin-layout { grid-template-columns: minmax(0, 1fr); padding: 1rem; }
   .admin-sidebar { position: static; height: auto; padding: 1.25rem; }
 }
+/* History cards: the Open button goes under the text on phones. */
+@media (max-width: 600px) {
+  .trajectory-card.glass-card { flex-direction: column; align-items: stretch; gap: 1rem; padding: 1.25rem; }
+  .trajectory-card .nexus-btn-sm { justify-content: center; }
+}
+
 @media print {
   .nav-glass, .g-noprint, .footer, .g-list, .bg-canvas { display: none !important; }
   .g-split { display: block; }
